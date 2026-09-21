@@ -21,6 +21,7 @@ from personalization_core.application.dto import (
     MemoryExtractionResult,
     MemoryPage,
     MemoryPatchInput,
+    PreferenceExplanation,
     ProfileRefreshOptions,
     PurgeResult,
     SubjectExport,
@@ -45,6 +46,7 @@ from personalization_core.infrastructure.persistence.database import (
     create_async_engine_for_url,
     create_session_factory,
     create_sqlite_engine,
+    initialize_sqlite_engine,
 )
 from personalization_core.infrastructure.persistence.sqlalchemy_models import Base
 from personalization_core.infrastructure.persistence.sqlalchemy_uow import (
@@ -357,6 +359,12 @@ class ContextOperations:
     async def resolve_context(self, request: ContextRequest) -> ContextBundle:
         return await self.resolve(request)
 
+    async def explain(
+        self, subject: SubjectRef, dimension: str, value_key: str
+    ) -> PreferenceExplanation:
+        self._engine._ensure_open()
+        return await self._service.explain_preference(subject, dimension, value_key)
+
 
 class SubjectOperations:
     def __init__(self, engine: PersonalizationEngine, service: SubjectService) -> None:
@@ -525,6 +533,10 @@ class PersonalizationEngine:
         uow_factory = create_uow_factory(db_engine, session_factory=session_factory)
 
         async def initialize_schema() -> None:
+            await initialize_sqlite_engine(
+                db_engine,
+                enable_wal=path_text not in {":memory:", ""},
+            )
             async with db_engine.begin() as connection:
                 await connection.run_sync(Base.metadata.create_all)
 

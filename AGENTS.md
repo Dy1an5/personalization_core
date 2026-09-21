@@ -8,15 +8,15 @@
 | --- | --- |
 | 当前版本 | `v0.1.0` |
 | 发布阶段 | 已完成；仓库已有 `v0.1.0` tag |
-| Core MVP | 未完成 |
-| 总体实施状态 | 进行中 |
+| Core MVP | 已完成（技术验收） |
+| 总体实施状态 | 收尾中 |
 
 本文件中版本化路径里的 `<version>` 均指上表记录的“当前版本”。当前版本变更时，
 plan 和 progress 均切换到对应版本的文件。
 
 版本和进度以以下文件为准：
 
-- 当前执行进度：[`work_docs/progress/progress.md`](work_docs/progress/progress_v0.1.0.md)
+- 当前执行进度：[`work_docs/progress/progress_v0.1.0.md`](work_docs/progress/progress_v0.1.0.md)
 - 当前版本的实施计划：[`work_docs/plan/DEVELOPMENT_PLAN_v0.1.0.md`](work_docs/plan/DEVELOPMENT_PLAN_v0.1.0.md)
 - 计划外修改记录：[`work_docs/MAINTENANCE.md`](work_docs/MAINTENANCE.md)
 - 常用命令：[`work_docs/command.md`](work_docs/command.md)

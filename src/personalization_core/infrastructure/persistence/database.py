@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import event, text
+from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import (
@@ -126,20 +126,24 @@ def sqlite_url(path: str | Path) -> str:
 
 
 def create_sqlite_engine(path: str | Path = ":memory:", **kwargs: Any) -> AsyncEngine:
-    engine = create_async_engine(sqlite_url(path), **kwargs)
-    sync_engine = engine.sync_engine
-    enable_wal = str(path) not in {":memory:", ""}
+    return create_async_engine(sqlite_url(path), **kwargs)
 
-    @event.listens_for(sync_engine, "connect")
-    def _configure_sqlite(dbapi_connection: Any, _connection_record: Any) -> None:
-        # SQLAlchemy invokes this listener in its adapted synchronous
-        # connection context.  Calling the DBAPI ``execute`` method directly
-        # lets the aiosqlite adapter await the driver operation correctly.
-        dbapi_connection.execute("PRAGMA foreign_keys=ON")
+
+async def initialize_sqlite_engine(engine: AsyncEngine, *, enable_wal: bool) -> None:
+    """Apply SQLite settings from an actual async connection.
+
+    SQLite PRAGMAs must not be executed in SQLAlchemy's synchronous connect
+    event when the async driver is aiosqlite.  The initializer is called before
+    schema creation, and each UoW reapplies the per-connection foreign-key
+    setting when a pooled connection is checked out.
+    """
+
+    async with engine.connect() as connection:
+        await connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+        await connection.commit()
         if enable_wal:
-            dbapi_connection.execute("PRAGMA journal_mode=WAL")
-
-    return engine
+            await connection.exec_driver_sql("PRAGMA journal_mode=WAL")
+            await connection.commit()
 
 
 def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:

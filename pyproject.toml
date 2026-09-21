@@ -3,6 +3,7 @@ name = "personalization-core"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
+license = { file = "LICENSE" }
 authors = [
     { name = "dylan", email = "5dylanwu@gmail.com" }
 ]

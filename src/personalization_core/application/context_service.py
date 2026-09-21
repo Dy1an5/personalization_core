@@ -46,6 +46,7 @@ from personalization_core.ports.reranker import RerankCandidate, Reranker
 from personalization_core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from personalization_core.ports.vector_index import VectorIndex
 
+from .dto import PreferenceExplanation
 from .subject_service import SubjectService
 
 CONTEXT_ALGORITHM_VERSION = "context-resolver-1.0"
@@ -85,6 +86,74 @@ class ContextService:
         self._reranker = reranker
         self._audit_sink = audit_sink
         self._metrics = metrics
+
+    async def explain_preference(
+        self, subject: SubjectRef, dimension: str, value_key: str
+    ) -> PreferenceExplanation:
+        """Return the latest resolved preference and its persisted sources."""
+
+        async with self._uow_factory() as uow:
+            await self._require_subject(uow, subject)
+            memories = [
+                memory
+                for memory in await self._list_memories(uow, subject)
+                if is_memory_effective(memory, at=self._clock.now())
+                and memory.target is not None
+                and memory.target.dimension == dimension
+                and memory.target.value_key == value_key
+            ]
+            states = [
+                state
+                for state in await uow.features.list_states(
+                    subject, FeatureStateFilter(dimension=dimension)
+                )
+                if state.value_key == value_key
+            ]
+            latest = await uow.profiles.get_latest(subject)
+            preference = next(
+                (
+                    item
+                    for item in (latest.preferences if latest is not None else [])
+                    if item.dimension == dimension and item.value_key == value_key
+                ),
+                None,
+            )
+            evidence_ids: set[UUID] = set()
+            for memory in memories:
+                evidence_ids.update(
+                    await uow.memories.list_evidence_ids(subject, memory.id)
+                )
+            for state in states:
+                evidence_ids.update(state.evidence_ids)
+            result = PreferenceExplanation(
+                subject=subject,
+                dimension=dimension,
+                value_key=value_key,
+                preference=preference,
+                memories=memories,
+                feature_states=states,
+                evidence_ids=sorted(evidence_ids, key=str),
+                generated_at=self._clock.now(),
+            )
+            await uow.commit()
+
+        if self._audit_sink is not None:
+            await self._audit_sink.emit(
+                AuditEvent(
+                    subject=subject,
+                    action="preference.explain",
+                    occurred_at=self._clock.now(),
+                    metadata={
+                        "dimension": dimension,
+                        "value_key": value_key,
+                        "memory_count": len(result.memories),
+                        "feature_state_count": len(result.feature_states),
+                        "evidence_count": len(result.evidence_ids),
+                        "algorithm_version": result.algorithm_version,
+                    },
+                )
+            )
+        return result
 
     async def resolve_context(self, request: ContextRequest) -> ContextBundle:
         as_of: UtcDatetime = TypeAdapter[datetime](UtcDatetime).validate_python(

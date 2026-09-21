@@ -23,7 +23,7 @@ from personalization_core.domain.memory import (
     MemoryRevision,
     PreferenceTarget,
 )
-from personalization_core.domain.profile import ProfileSnapshot
+from personalization_core.domain.profile import ProfileSnapshot, ResolvedPreference
 from personalization_core.domain.subjects import Subject
 from personalization_core.domain.types import JsonValue, NonEmptyString, UtcDatetime
 
@@ -198,3 +198,17 @@ class PurgeResult(StrictFrozenDomainModel):
     database_deleted: bool = True
     full_text_deleted: bool = True
     vector_deleted: bool = True
+
+
+class PreferenceExplanation(StrictFrozenDomainModel):
+    """Auditable sources used to explain one resolved preference."""
+
+    subject: SubjectRef
+    dimension: NonEmptyString
+    value_key: NonEmptyString
+    preference: ResolvedPreference | None = None
+    memories: list[MemoryRecord] = Field(default_factory=list[MemoryRecord])
+    feature_states: list[FeatureState] = Field(default_factory=list[FeatureState])
+    evidence_ids: list[UUID] = Field(default_factory=list[UUID])
+    generated_at: UtcDatetime
+    algorithm_version: NonEmptyString = "context-resolver-1.0"

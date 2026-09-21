@@ -13,7 +13,9 @@ class FeatureExtractor(Protocol):
     version: str
     supported_event_types: frozenset[str]
 
-    async def extract(self, event: Event, entity: Entity | None) -> Sequence[FeatureObservationDraft]: ...
+    async def extract(
+        self, event: Event, entity: Entity | None
+    ) -> Sequence[FeatureObservationDraft]: ...
 ```
 
 An extractor reads only generic event/entity fields and returns validated drafts.

@@ -8,14 +8,25 @@ from personalization_core.sdk import AsyncPersonalizationClient
 from personalization_core.public import EventCreate, EventIngestionInput, Polarity
 
 async with AsyncPersonalizationClient(
-    base_url="http://localhost:8080", api_key="local-development-key", tenant_id="demo-tenant", namespace="demo"
+    base_url="http://localhost:8080",
+    api_key="local-development-key",
+    tenant_id="demo-tenant",
+    namespace="demo",
 ) as client:
-    event = EventIngestionInput(event=EventCreate(
-        event_type="article.viewed", source="demo", idempotency_key="view-1",
-        occurred_at=datetime.now(UTC), schema_version="1", polarity=Polarity.POSITIVE,
-    ))
+    event = EventIngestionInput(
+        event=EventCreate(
+            event_type="article.viewed",
+            source="demo",
+            idempotency_key="view-1",
+            occurred_at=datetime.now(UTC),
+            schema_version="1",
+            polarity=Polarity.POSITIVE,
+        )
+    )
     await client.events.ingest_event("user-1", event)
-    bundle = await client.context.resolve("user-1", query="python", use_case="recommendation")
+    bundle = await client.context.resolve(
+        "user-1", query="python", use_case="recommendation"
+    )
 ```
 
 `PersonalizationClient` exposes the same operation names for synchronous programs;

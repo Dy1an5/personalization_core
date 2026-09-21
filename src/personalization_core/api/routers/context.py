@@ -1,7 +1,5 @@
 from fastapi import APIRouter, Request
 
-from personalization_core.domain.errors import InvalidArgumentError
-
 from ..dependencies import SubjectDependency, get_runtime
 from ..errors import success_response
 from ..models import ContextResolveRequest
@@ -24,6 +22,8 @@ async def resolve_context(
 async def explain_preference(
     request: Request, subject: SubjectDependency, dimension: str, value_key: str
 ):
-    raise InvalidArgumentError(
-        "preference explanations are not available in this release"
+    runtime = get_runtime(request)
+    result = await runtime.engine.context_service.explain_preference(
+        subject, dimension, value_key
     )
+    return success_response(request, result)

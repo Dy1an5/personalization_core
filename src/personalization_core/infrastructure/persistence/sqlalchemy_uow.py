@@ -3,7 +3,7 @@ from __future__ import annotations
 from types import TracebackType
 from typing import cast
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from personalization_core.domain.identifiers import SubjectRef
@@ -118,6 +118,8 @@ class SQLAlchemyUnitOfWork(UnitOfWork):
         if self._session is not None:
             raise RuntimeError("unit of work is already active")
         self._session = self._session_factory()
+        if self._session.get_bind().dialect.name == "sqlite":
+            await self._session.execute(text("PRAGMA foreign_keys=ON"))
         self._committed = False
         self._repositories = {
             "subjects": SQLAlchemySubjectRepository(self._session),
