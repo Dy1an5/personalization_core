@@ -11,6 +11,9 @@
 | Core MVP | 未完成 |
 | 总体实施状态 | 进行中 |
 
+本文件中版本化路径里的 `<version>` 均指上表记录的“当前版本”。当前版本变更时，
+plan 和 progress 均切换到对应版本的文件。
+
 版本和进度以以下文件为准：
 
 - 当前执行进度：[`work_docs/progress/progress.md`](work_docs/progress/progress_v0.1.0.md)
@@ -23,7 +26,7 @@
 ## 每次操作前必须做的事
 
 1. 读取本文件。
-2. 读取 `work_docs/progress/progress_<version>.md`，确认当前版本、状态、下一步和最近变更。
+2. 读取当前版本对应的 `work_docs/progress/progress_<version>.md`，确认当前版本、状态、下一步和最近变更。
 3. 读取当前版本对应的 `work_docs/plan/DEVELOPMENT_PLAN_<version>.md`，严格按计划执行；当前版本是 `v0.1.0`，对应文件为 `work_docs/plan/DEVELOPMENT_PLAN_v0.1.0.md`。
 4. 读取 `work_docs/MAINTENANCE.md`，确认已有的计划外修改和未完成记录。
 5. 根据任务范围检查 `git status`，保留用户已有修改，不覆盖、不重置、不清理无关变更。
@@ -32,7 +35,7 @@
 
 完成工作后：
 
-- 按实际结果更新 `work_docs/progress/progress.md`。
+- 按实际结果更新当前版本对应的 `work_docs/progress/progress_<version>.md`。
 - 如果修改不属于当前计划步骤，必须在 `work_docs/MAINTENANCE.md` 新增一条连续编号的维护记录。
 - 运行与修改直接相关的测试、格式检查或构建检查；命令优先参考 `work_docs/command.md`。
 - 提交前检查 `git diff` 和 `git status`，不要提交无关文件。
@@ -86,7 +89,7 @@
 开发过程文档，按项目约定集中存放，模型处理任何开发任务都必须到这里查找：
 
 - `plan/`：各版本 `DEVELOPMENT_PLAN_<version>.md`，定义架构、数据结构、步骤和验收条件。
-- `progress/`：各版本或当前实施的 `progress.md`，记录版本、完成状态、当前阶段、下一步和验证结果。
+- `progress/`：各版本的 `progress_<version>.md`，记录版本、完成状态、当前阶段、下一步和验证结果。
 - `MAINTENANCE.md`：所有不属于当前 Development Plan Step 的计划外修改记录。
 - `command.md`：格式化、Lint、测试、构建和提交前检查命令。
 
@@ -126,4 +129,4 @@ plugins
 3. Implement：按设计实现，并补充或更新测试。
 4. Review：检查实现摘要、重要 diff、计划完成状态和验证结果。
 
-实现完成不等于项目完成；只有当前计划阶段验收通过，并且 `progress.md`、计划勾选项和验证结果一致时，才能把对应状态记录为已完成。
+实现完成不等于项目完成；只有当前计划阶段验收通过，并且当前版本的 `progress_<version>.md`、计划勾选项和验证结果一致时，才能把对应状态记录为已完成。
