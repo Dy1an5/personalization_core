@@ -39,9 +39,7 @@ Context Bundle（面向当前任务）
 使用 `PersonalizationEngine.from_sqlite(...)`。适合单进程应用、本地工具、测试和不想维护独立服务的场景。
 
 ```python
-async with PersonalizationEngine.from_sqlite(
-    "./data/personalization.sqlite"
-) as engine:
+async with PersonalizationEngine.from_sqlite("./data/personalization.sqlite") as engine:
     ...
 ```
 

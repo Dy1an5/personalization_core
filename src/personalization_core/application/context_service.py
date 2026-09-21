@@ -44,7 +44,7 @@ from personalization_core.ports.repositories import (
 )
 from personalization_core.ports.reranker import RerankCandidate, Reranker
 from personalization_core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
-from personalization_core.ports.vector_index import VectorIndex
+from personalization_core.ports.vector_index import VectorDocument, VectorIndex
 
 from .dto import PreferenceExplanation
 from .subject_service import SubjectService
@@ -191,6 +191,9 @@ class ContextService:
             if self._full_text_index is not None:
                 await self._full_text_index.upsert(documents)
 
+            if self._embedder is not None and self._vector_index is not None and query:
+                await self._index_vectors(memories)
+
             candidates: dict[UUID, _Candidate] = {
                 memory.id: _Candidate(
                     score=self._structured_score(memory),
@@ -228,6 +231,8 @@ class ContextService:
                         "VectorIndex returned an invalid response"
                     ) from exc
                 for hit in vector_hits:
+                    if hit.score <= 0.0:
+                        continue
                     candidate = candidates.get(hit.id)
                     if candidate is None:
                         continue
@@ -499,6 +504,81 @@ class ContextService:
             return result
         finally:
             self._record_provider_call(self._embedder, "embed_query", status)
+
+    async def _index_vectors(self, memories: Sequence[MemoryRecord]) -> None:
+        """Embed the current scoped memories before vector retrieval.
+
+        Vector indexes are intentionally external ports, so Core cannot assume
+        that they have already been populated.  Synchronizing the current
+        effective Memory set here keeps retrieval self-contained while the
+        repository remains the source of truth for scope and lifecycle checks.
+        """
+
+        assert self._embedder is not None
+        assert self._vector_index is not None
+        status = "error"
+        try:
+            try:
+                raw_vectors = await self._embedder.embed_documents(
+                    [memory.content for memory in memories]
+                )
+                vectors = list(raw_vectors)
+            except TimeoutError as exc:
+                raise ProviderTimeoutError("Embedder timed out") from exc
+            except OSError as exc:
+                raise ProviderNetworkError("Embedder network failure") from exc
+            except (ProviderTimeoutError, ProviderNetworkError):
+                raise
+            except Exception as exc:
+                raise ProviderInvalidResponseError(
+                    "Embedder returned an invalid document response"
+                ) from exc
+
+            if len(vectors) != len(memories):
+                raise ProviderInvalidResponseError(
+                    "Embedder returned a vector count different from the documents"
+                )
+
+            vector_documents: list[VectorDocument] = []
+            for memory, vector in zip(memories, vectors, strict=True):
+                try:
+                    values = [float(value) for value in vector]
+                except (TypeError, ValueError, OverflowError) as exc:
+                    raise ProviderInvalidResponseError(
+                        "Embedder returned an invalid document vector"
+                    ) from exc
+                if not values or not all(math.isfinite(value) for value in values):
+                    raise ProviderInvalidResponseError(
+                        "Embedder returned an invalid document vector"
+                    )
+                vector_documents.append(
+                    VectorDocument(
+                        id=memory.id,
+                        subject=memory.subject,
+                        text=memory.content,
+                        vector=values,
+                        metadata={
+                            "updated_at": memory.updated_at.isoformat(),
+                            "scope": memory.scope.value,
+                        },
+                    )
+                )
+
+            try:
+                await self._vector_index.upsert(vector_documents)
+            except TimeoutError as exc:
+                raise ProviderTimeoutError("VectorIndex timed out") from exc
+            except OSError as exc:
+                raise ProviderNetworkError("VectorIndex network failure") from exc
+            except (ProviderTimeoutError, ProviderNetworkError):
+                raise
+            except Exception as exc:
+                raise ProviderInvalidResponseError(
+                    "VectorIndex rejected document vectors"
+                ) from exc
+            status = "success"
+        finally:
+            self._record_provider_call(self._embedder, "embed_documents", status)
 
     async def _apply_reranker(
         self,
