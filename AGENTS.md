@@ -6,18 +6,18 @@
 
 | 项目 | 状态 |
 | --- | --- |
-| 当前版本 | `v0.1.0` |
-| 发布阶段 | 已完成；仓库已有 `v0.1.0` tag |
+| 当前版本 | `v0.2.0` |
+| 发布阶段 | 设计完成，实施未开始；发布基线为 `v0.1.1` tag |
 | Core MVP | 已完成（技术验收） |
-| 总体实施状态 | 收尾中 |
+| 总体实施状态 | `v0.2.0` 计划已建立，下一步为 Step 0.1 |
 
 本文件中版本化路径里的 `<version>` 均指上表记录的“当前版本”。当前版本变更时，
 plan 和 progress 均切换到对应版本的文件。
 
 版本和进度以以下文件为准：
 
-- 当前执行进度：[`work_docs/progress/progress_v0.1.0.md`](work_docs/progress/progress_v0.1.0.md)
-- 当前版本的实施计划：[`work_docs/plan/DEVELOPMENT_PLAN_v0.1.0.md`](work_docs/plan/DEVELOPMENT_PLAN_v0.1.0.md)
+- 当前执行进度：[`work_docs/progress/progress_v0.2.0.md`](work_docs/progress/progress_v0.2.0.md)
+- 当前版本的实施计划：[`work_docs/plan/DEVELOPMENT_PLAN_v0.2.0.md`](work_docs/plan/DEVELOPMENT_PLAN_v0.2.0.md)
 - 计划外修改记录：[`work_docs/MAINTENANCE.md`](work_docs/MAINTENANCE.md)
 - 常用命令：[`work_docs/command.md`](work_docs/command.md)
 
@@ -27,7 +27,7 @@ plan 和 progress 均切换到对应版本的文件。
 
 1. 读取本文件。
 2. 读取当前版本对应的 `work_docs/progress/progress_<version>.md`，确认当前版本、状态、下一步和最近变更。
-3. 读取当前版本对应的 `work_docs/plan/DEVELOPMENT_PLAN_<version>.md`，严格按计划执行；当前版本是 `v0.1.0`，对应文件为 `work_docs/plan/DEVELOPMENT_PLAN_v0.1.0.md`。
+3. 读取当前版本对应的 `work_docs/plan/DEVELOPMENT_PLAN_<version>.md`，严格按计划执行；当前版本是 `v0.2.0`，对应文件为 `work_docs/plan/DEVELOPMENT_PLAN_v0.2.0.md`。
 4. 读取 `work_docs/MAINTENANCE.md`，确认已有的计划外修改和未完成记录。
 5. 根据任务范围检查 `git status`，保留用户已有修改，不覆盖、不重置、不清理无关变更。
 
