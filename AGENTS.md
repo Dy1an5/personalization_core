@@ -1,84 +1,129 @@
-# 项目简介
+# Personalization Core 协作规则
 
-通用的 memory 和用户画像核心
+本仓库是通用的 memory 和用户画像核心，代码包为 `personalization_core`。
 
-# 操作
+## 当前版本与完成状态
 
-每次操作前查看 plan.md
+| 项目 | 状态 |
+| --- | --- |
+| 当前版本 | `v0.1.0` |
+| 发布阶段 | 已完成；仓库已有 `v0.1.0` tag |
+| Core MVP | 未完成 |
+| 总体实施状态 | 进行中 |
 
-plan.md 里有文件骨架, 数据结构和详细步骤, 严格按照好 plan.md执行
+版本和进度以以下文件为准：
 
-# Development workflow
+- 当前执行进度：[`work_docs/progress/progress.md`](work_docs/progress/progress_v0.1.0.md)
+- 当前版本的实施计划：[`work_docs/plan/DEVELOPMENT_PLAN_v0.1.0.md`](work_docs/plan/DEVELOPMENT_PLAN_v0.1.0.md)
+- 计划外修改记录：[`work_docs/MAINTENANCE.md`](work_docs/MAINTENANCE.md)
+- 常用命令：[`work_docs/command.md`](work_docs/command.md)
 
-For non-trivial code changes, the primary agent acts as the
-architect and coordinator.
+后续版本应在 `work_docs/plan/` 中建立对应版本的计划文件，并在 `work_docs/progress/` 中建立或更新对应进度文件。
 
-Always follow this sequence:
+## 每次操作前必须做的事
 
-## Phase 1: Explore
+1. 读取本文件。
+2. 读取 `work_docs/progress/progress_<version>.md`，确认当前版本、状态、下一步和最近变更。
+3. 读取当前版本对应的 `work_docs/plan/DEVELOPMENT_PLAN_<version>.md`，严格按计划执行；当前版本是 `v0.1.0`，对应文件为 `work_docs/plan/DEVELOPMENT_PLAN_v0.1.0.md`。
+4. 读取 `work_docs/MAINTENANCE.md`，确认已有的计划外修改和未完成记录。
+5. 根据任务范围检查 `git status`，保留用户已有修改，不覆盖、不重置、不清理无关变更。
 
-Delegate codebase exploration to `code_reader`.
+计划文件是架构、数据结构、文件骨架、阶段顺序和验收条件的事实来源。计划中 `[x]` 表示已完成，`[ ]` 表示未完成；没有完成当前阶段验收前，不得擅自进入后续阶段。计划中已标记完成的后续条目也不能让 Core MVP 自动变为完成，最终状态必须同时参考 MVP 完成定义和进度文件。
 
-The primary agent should avoid performing broad codebase exploration
-itself when `code_reader` can gather the required context.
+完成工作后：
 
-Ask `code_reader` to identify:
+- 按实际结果更新 `work_docs/progress/progress.md`。
+- 如果修改不属于当前计划步骤，必须在 `work_docs/MAINTENANCE.md` 新增一条连续编号的维护记录。
+- 运行与修改直接相关的测试、格式检查或构建检查；命令优先参考 `work_docs/command.md`。
+- 提交前检查 `git diff` 和 `git status`，不要提交无关文件。
 
-- relevant files
-- execution flow
-- existing interfaces and models
-- dependencies
-- tests
-- architectural constraints
+## 目录职责
 
-Wait for its result before designing the implementation.
+### 项目根目录
 
-## Phase 2: Design
+- `AGENTS.md`：本仓库的协作规则、文档入口和当前状态。
+- `README.md`：面向使用者的产品说明、边界和快速开始。
+- `pyproject.toml`：包元数据、依赖、构建、Ruff、Pyright 和 pytest 配置。
+- `uv.lock`：依赖锁文件；只有依赖确实发生变化时才修改。
+- `alembic.ini`：Alembic 迁移配置。
+- `Makefile`：项目常用检查命令入口。
+- `CHANGELOG.md`：已发布版本的变更记录。
+- `Dockerfile`、`docker-compose.yml`：Server/生产运行示例。
+- `personalization.db`：本地运行时 SQLite 数据库，不是源代码。
 
-The primary agent owns the design.
+### `src/personalization_core/`
 
-Using the user's requirements and the report from `code_reader`,
-produce a concrete implementation plan.
+生产代码，采用 `src` layout。
 
-The plan must define where applicable:
+- `domain/`：与框架无关的领域模型、值对象、枚举、状态转换和领域错误。不得依赖 FastAPI、SQLAlchemy 或具体 Provider。
+- `application/`：应用服务和 DTO，编排用例，只通过 `ports/` 访问外部能力。
+- `ports/`：Repository、Unit of Work、Provider、检索、时钟、审计和任务等抽象接口。
+- `plugins/`：Feature Extractor、Aggregator 等插件协议、注册表和内置插件。
+- `infrastructure/`：端口的具体实现，包括 SQLAlchemy/SQLite/PostgreSQL 持久化、索引、Provider、任务和可观测性。
+- `api/`：FastAPI App、认证、依赖注入、错误映射和 HTTP 路由；不直接绕过 Application Service 访问 Repository。
+- `sdk/`：Embedded/远程 Python SDK 的同步和异步客户端，以及 SDK 错误映射。
+- `evaluation/`：评测数据、指标、运行器、报告和评测 CLI。
 
-- files to modify or create
-- classes and objects
-- data models and fields
-- function and method signatures
-- responsibilities
-- control/data flow
-- error behavior
-- test changes
+### `tests/`
 
-Do not delegate architectural decisions to `implementer`.
+- `unit/`：单个领域对象、服务、插件或基础设施组件的快速测试。
+- `contract/`：Repository、Provider、SDK、API、OpenAPI 和公共导出的契约测试。
+- `integration/`：真实 SQLite/PostgreSQL、迁移和多组件集成测试。
+- `e2e/`：从用户入口验证完整业务链路。
+- `evaluation/`：评测指标、数据集、报告和外部 Provider 相关测试。
+- `fixtures/`：测试共享的 Fake、In-memory 实现和样本数据。
 
-## Phase 3: Implement
+### 其他运行和发布目录
 
-After the design is complete, delegate implementation to `implementer`.
+- `migrations/`：Alembic 环境、迁移模板和版本迁移；已发布迁移不得原地修改，结构变化必须新增迁移。
+- `adapters/`：独立领域适配器示例（当前包括 article 和 bilibili）；适配器依赖 Core 的公共 API/插件协议，Core 不反向依赖适配器。
+- `docs/`：对外架构、数据模型、API、插件、隐私、SDK/Server/Embedded 使用说明和发布兼容性资料。
+- `scripts/`：发布冒烟测试和一次性工程脚本。
+- `dist/`：构建生成的 wheel/source distribution，仅用于发布产物检查，不作为源码修改入口。
 
-Provide the complete implementation plan and relevant constraints.
+### `work_docs/`
 
-`implementer` owns:
+开发过程文档，按项目约定集中存放，模型处理任何开发任务都必须到这里查找：
 
-- editing files
-- creating files
-- implementation
-- tests
-- lint/type checks
-- fixing implementation errors
+- `plan/`：各版本 `DEVELOPMENT_PLAN_<version>.md`，定义架构、数据结构、步骤和验收条件。
+- `progress/`：各版本或当前实施的 `progress.md`，记录版本、完成状态、当前阶段、下一步和验证结果。
+- `MAINTENANCE.md`：所有不属于当前 Development Plan Step 的计划外修改记录。
+- `command.md`：格式化、Lint、测试、构建和提交前检查命令。
 
-The primary agent should not duplicate implementation work.
+`work_docs/` 是开发期文档目录，默认被 Git 忽略；即使它不在提交内容中，执行任务时仍必须读取和维护其中的文件。
 
-## Phase 4: Review
+### 工具与生成目录
 
-After `implementer` finishes:
+- `.codex/`：本地 Codex/Agent 辅助配置；除非任务明确要求，不修改其中配置。
+- `.agents/`：本地 Agent 相关目录（如果存在），不属于产品运行代码。
+- `.venv/`、`__pycache__/`、`.pytest_cache/`、`.ruff_cache/`、`.hypothesis/`：本地环境或工具生成目录，不修改、不提交。
 
-- inspect the implementation summary
-- inspect important diffs when necessary
-- verify that the implementation matches the design
+## 依赖方向与实现约束
 
-If fixes are required, send explicit correction instructions back to
-`implementer`.
+允许的主要依赖方向：
 
-Do not redesign the architecture unless new evidence requires it.
+```text
+domain <- application <- api/sdk
+   ^          ^
+ ports <- infrastructure
+   ^
+plugins
+```
+
+- Core 不包含 Bilibili 等具体平台概念。
+- Core 不直接绑定某个 LLM、Embedding、向量库或 Web 框架实现。
+- 原始 Event 是事实来源；Memory、Feature State 和 Profile Snapshot 是可重建的派生数据。
+- 行为推断不能覆盖用户明确表达；冲突必须保留并返回。
+- 派生结果必须保存算法/插件版本和证据引用。
+- 所有用户数据必须遵守 `(tenant_id, namespace, subject_id)` 隔离。
+
+## Development workflow
+
+对于非平凡代码变更，按以下顺序协作：
+
+1. Explore：先定位相关文件、执行流、接口、模型、依赖、测试和架构约束。
+2. Design：由主 Agent 根据计划和探索结果制定文件、接口、数据流、错误行为和测试方案。
+3. Implement：按设计实现，并补充或更新测试。
+4. Review：检查实现摘要、重要 diff、计划完成状态和验证结果。
+
+实现完成不等于项目完成；只有当前计划阶段验收通过，并且 `progress.md`、计划勾选项和验证结果一致时，才能把对应状态记录为已完成。

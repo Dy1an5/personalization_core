@@ -1,43 +1,30 @@
-# Python-generated files
+# Python build artifacts
 __pycache__/
-*.py[oc]
+*.py[cod]
 build/
 dist/
 wheels/
-*.egg-info
+*.egg-info/
 
 # Virtual environments
-.venv
+.venv/
 
-# Test / lint caches
+# Test and lint caches
+.hypothesis/
 .pytest_cache/
 .ruff_cache/
 
-# Tests stay local and are not part of the published source tree.
+# Local test suites
 /tests/
-
-# myself
-command.md
-
-# agents
-.agents/
-
-# Public documentation is tracked; internal phase notes are local only.
-/docs/*
-!/docs/api.md
-!/docs/architecture.md
-!/docs/data-model.md
-!/docs/embedded-quickstart.md
-!/docs/plugin-development.md
-!/docs/privacy.md
-!/docs/sdk-quickstart.md
-!/docs/server-quickstart.md
-!/docs/openapi-0.1.0.json
-!/docs/migration-compatibility-0.1.0.md
-/docs/phase*.md
-/docs/project-overview.md
-
-# Adapter test suites stay local and are not published.
 /adapters/*/tests/
 
+# Development-only files
+DEVELOPMENT_PLAN.md
+/plan.md
+work_docs/
+.codex/
+.agents/
+
+# Runtime data
 personalization.db
+personalization.db-*
