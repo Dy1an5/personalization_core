@@ -13,8 +13,8 @@ wheels/
 .pytest_cache/
 .ruff_cache/
 
-# Keep legacy tests ignored while exposing the phase 6 integration suite.
-tests/
+# Tests stay local and are not part of the published source tree.
+/tests/
 
 # myself
 command.md
@@ -22,34 +22,22 @@ command.md
 # agents
 .agents/
 
-/docs
+# Public documentation is tracked; internal phase notes are local only.
+/docs/*
+!/docs/api.md
+!/docs/architecture.md
+!/docs/data-model.md
+!/docs/embedded-quickstart.md
+!/docs/plugin-development.md
+!/docs/privacy.md
+!/docs/sdk-quickstart.md
+!/docs/server-quickstart.md
+!/docs/openapi-0.1.0.json
+!/docs/migration-compatibility-0.1.0.md
+/docs/phase*.md
+/docs/project-overview.md
 
-# Keep only the current phase design and evaluation tests visible to version control.
-!/docs/
-docs/*
-!/docs/phase16.md
-!/docs/phase17.md
-!/docs/phase18.md
-!/tests/
-tests/*
-!/tests/evaluation/
-tests/evaluation/*
-!/tests/evaluation/*.py
-!/tests/unit/
-tests/unit/*
-!/tests/unit/infrastructure/
-tests/unit/infrastructure/*
-!/tests/unit/infrastructure/*.py
-!/tests/integration/
-tests/integration/*
-!/tests/integration/postgres/
-tests/integration/postgres/*
-!/tests/integration/postgres/*.py
-
-# Phase 18 keeps both independently distributed adapter test suites visible.
-!adapters/personalization-bilibili/tests/
-!adapters/personalization-bilibili/tests/**
-!adapters/personalization-article/tests/
-!adapters/personalization-article/tests/**
+# Adapter test suites stay local and are not published.
+/adapters/*/tests/
 
 personalization.db
