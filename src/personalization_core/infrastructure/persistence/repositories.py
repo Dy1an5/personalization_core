@@ -1230,6 +1230,7 @@ class SQLAlchemyProfileRepository(ProfileRepository):
                 "source_watermark": row.source_watermark,
                 "coverage": row.coverage,
                 "preferences": row.preferences,
+                "candidates": row.candidates or [],
                 "warnings": row.warnings,
             },
             strict=False,
@@ -1260,6 +1261,9 @@ class SQLAlchemyProfileRepository(ProfileRepository):
                 coverage=snapshot.coverage.model_dump(mode="json"),
                 preferences=[
                     item.model_dump(mode="json") for item in snapshot.preferences
+                ],
+                candidates=[
+                    item.model_dump(mode="json") for item in snapshot.candidates
                 ],
                 warnings=list(snapshot.warnings),
             )

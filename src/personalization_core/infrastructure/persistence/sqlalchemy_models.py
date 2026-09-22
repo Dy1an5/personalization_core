@@ -405,6 +405,9 @@ class ProfileSnapshotRow(Base):
     source_watermark: Mapped[datetime | None] = mapped_column(UTCDateTime())
     coverage: Mapped[dict[str, Any]] = mapped_column(JSONType(), nullable=False)
     preferences: Mapped[list[Any]] = mapped_column(JSONType(), nullable=False)
+    candidates: Mapped[list[Any]] = mapped_column(
+        JSONType(), nullable=False, default=list
+    )
     warnings: Mapped[list[str]] = mapped_column(JSONType(), nullable=False)
 
 

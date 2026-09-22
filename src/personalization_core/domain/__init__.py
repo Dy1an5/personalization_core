@@ -55,6 +55,7 @@ from .memory import (
     soft_delete_memory,
     supersede_memory,
 )
+from .profile import ProfileCandidate
 from .types import JsonValue, UtcDatetime
 
 __all__ = [
@@ -93,6 +94,7 @@ __all__ = [
     "Polarity",
     "PreferenceTarget",
     "ProcessingFailedError",
+    "ProfileCandidate",
     "ProviderInvalidResponseError",
     "ProviderNetworkError",
     "ProviderTimeoutError",

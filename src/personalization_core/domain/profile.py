@@ -11,7 +11,7 @@ from pydantic import Field, StringConstraints, TypeAdapter, model_validator
 
 from .base import StrictFrozenDomainModel
 from .enums import MemoryAuthority, MemoryKind, Polarity, ProfileStatus, ResolutionType
-from .features import Confidence, EvidenceCount, FeatureState, Score
+from .features import Confidence, EvidenceCount, FeatureConfidence, FeatureState, Score
 from .identifiers import SubjectRef
 from .memory import MemoryRecord, is_memory_effective
 from .types import NonEmptyString, UtcDatetime
@@ -34,6 +34,11 @@ class PreferenceConflict(StrictFrozenDomainModel):
     behavior_score: Score
     reason: NonEmptyString
     evidence_refs: list[EvidenceReference] = Field(min_length=1)
+    confidence_factors: FeatureConfidence | None = None
+    aggregator_name: NonEmptyString | None = None
+    algorithm_version: NonEmptyString | None = None
+    pipeline_name: NonEmptyString | None = None
+    pipeline_version: NonEmptyString | None = None
 
     @model_validator(mode="after")
     def validate_conflict(self) -> PreferenceConflict:
@@ -105,6 +110,38 @@ class ResolvedPreference(StrictFrozenDomainModel):
                 raise ValueError("conflict feature key must match preference source")
             if not set(conflict.evidence_refs).issubset(self.evidence_refs):
                 raise ValueError("conflict evidence must be retained")
+        return self
+
+
+class ProfileCandidate(StrictFrozenDomainModel):
+    """A governed-but-not-formal behavior signal exposed separately."""
+
+    dimension: NonEmptyString
+    value_key: NonEmptyString
+    resolution: Literal["candidate_behavior"] = "candidate_behavior"
+    feature_state_key: NonEmptyString | None = None
+    candidate_memory_ids: list[UUID] = Field(default_factory=list[UUID])
+    pipeline_name: NonEmptyString
+    pipeline_version: NonEmptyString
+    long_term_score: Score = 0.0
+    short_term_score: Score = 0.0
+    confidence: Confidence = 0.0
+    confidence_factors: FeatureConfidence | None = None
+    aggregator_name: NonEmptyString | None = None
+    algorithm_version: NonEmptyString | None = None
+    producer_name: NonEmptyString | None = None
+    producer_version: NonEmptyString | None = None
+    source_feature_keys: list[NonEmptyString] = Field(default_factory=list)
+    evidence_refs: list[EvidenceReference] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_candidate(self) -> ProfileCandidate:
+        if len(set(self.candidate_memory_ids)) != len(self.candidate_memory_ids):
+            raise ValueError("candidate_memory_ids must be unique")
+        if self.feature_state_key is None and not self.candidate_memory_ids:
+            raise ValueError("candidate requires a Feature or candidate Memory source")
+        if self.long_term_score == 0.0 and self.short_term_score == 0.0:
+            return self
         return self
 
 
@@ -272,6 +309,7 @@ class ProfileSnapshot(StrictFrozenDomainModel):
     source_watermark: UtcDatetime | None
     coverage: ProfileCoverage
     preferences: list[ResolvedPreference]
+    candidates: list[ProfileCandidate] = Field(default_factory=list[ProfileCandidate])
     warnings: list[NonEmptyString] = Field(default_factory=list)
 
     @model_validator(mode="after")
@@ -283,6 +321,9 @@ class ProfileSnapshot(StrictFrozenDomainModel):
         keys = [(item.dimension, item.value_key) for item in self.preferences]
         if len(set(keys)) != len(keys):
             raise ValueError("preference coordinates must be unique")
+        candidate_keys = [(item.dimension, item.value_key) for item in self.candidates]
+        if len(set(candidate_keys)) != len(candidate_keys):
+            raise ValueError("candidate coordinates must be unique")
         return self
 
 
@@ -340,11 +381,44 @@ class PreferenceChange(StrictFrozenDomainModel):
         return self
 
 
+class CandidateChange(StrictFrozenDomainModel):
+    dimension: NonEmptyString
+    value_key: NonEmptyString
+    kind: PreferenceChangeKind
+    before: ProfileCandidate | None
+    after: ProfileCandidate | None
+
+    @model_validator(mode="after")
+    def validate_change(self) -> CandidateChange:
+        expected = {
+            PreferenceChangeKind.ADDED: (False, True),
+            PreferenceChangeKind.REMOVED: (True, False),
+        }.get(self.kind, (True, True))
+        if (self.before is not None, self.after is not None) != expected:
+            raise ValueError("candidate change kind does not match before/after")
+        for candidate in (self.before, self.after):
+            if candidate is not None and (
+                candidate.dimension,
+                candidate.value_key,
+            ) != (self.dimension, self.value_key):
+                raise ValueError("candidate change coordinate mismatch")
+        if (
+            self.before is not None
+            and self.after is not None
+            and self.before == self.after
+        ):
+            raise ValueError("a candidate change requires different values")
+        return self
+
+
 class ProfileDiff(StrictFrozenDomainModel):
     subject: SubjectRef
     left_version: int = Field(ge=1, strict=True)
     right_version: int = Field(ge=1, strict=True)
     changes: list[PreferenceChange] = Field(default_factory=list[PreferenceChange])
+    candidate_changes: list[CandidateChange] = Field(
+        default_factory=list[CandidateChange]
+    )
 
     @model_validator(mode="after")
     def validate_diff(self) -> ProfileDiff:
@@ -380,6 +454,13 @@ def profile_content_digest(snapshot: ProfileSnapshot) -> str:
             preference.model_dump(mode="json")
             for preference in sorted(
                 snapshot.preferences,
+                key=lambda item: (item.dimension, item.value_key),
+            )
+        ],
+        "candidates": [
+            candidate.model_dump(mode="json")
+            for candidate in sorted(
+                snapshot.candidates,
                 key=lambda item: (item.dimension, item.value_key),
             )
         ],
@@ -439,9 +520,38 @@ def diff_profile_snapshots(
             )
         )
 
+    left_candidates = {
+        (item.dimension, item.value_key): item for item in left.candidates
+    }
+    right_candidates = {
+        (item.dimension, item.value_key): item for item in right.candidates
+    }
+    candidate_changes: list[CandidateChange] = []
+    for key in sorted(set(left_candidates) | set(right_candidates)):
+        before = left_candidates.get(key)
+        after = right_candidates.get(key)
+        if before is None:
+            kind = PreferenceChangeKind.ADDED
+        elif after is None:
+            kind = PreferenceChangeKind.REMOVED
+        elif before == after:
+            continue
+        else:
+            kind = PreferenceChangeKind.CHANGED
+        candidate_changes.append(
+            CandidateChange(
+                dimension=key[0],
+                value_key=key[1],
+                kind=kind,
+                before=before,
+                after=after,
+            )
+        )
+
     return ProfileDiff(
         subject=left.subject,
         left_version=left.version,
         right_version=right.version,
         changes=changes,
+        candidate_changes=candidate_changes,
     )

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import Field
@@ -192,6 +192,7 @@ class FeatureRebuildResult(StrictFrozenDomainModel):
 
 class ProfileRefreshOptions(StrictFrozenDomainModel):
     as_of: UtcDatetime | None = None
+    horizon: Literal["long_term", "short_term"] = "long_term"
     use_case: NonEmptyString | None = None
     topic: NonEmptyString | None = None
     entity: NonEmptyString | None = None
