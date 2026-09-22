@@ -9,6 +9,7 @@ from pathlib import Path
 from .metrics import (
     candidate_gate_accuracy,
     conflict_retention_rate,
+    context_baseline_metrics,
     context_constraint_retention,
     evidence_coverage,
     explicit_precedence_accuracy,
@@ -32,10 +33,21 @@ from .models import (
 )
 
 _DATASET_PATH = Path(__file__).with_name("datasets") / "minimal.json"
+_CONTEXT_DATASET_PATH = Path(__file__).with_name("datasets") / "context_v040.json"
 
 
 def default_dataset_path() -> Path:
     return _DATASET_PATH
+
+
+def default_context_dataset_path() -> Path:
+    """The committed v0.4 Context baseline that ships with the package."""
+
+    return _CONTEXT_DATASET_PATH
+
+
+def load_context_dataset() -> EvaluationDataset:
+    return load_dataset(_CONTEXT_DATASET_PATH)
 
 
 def load_dataset(path: str | Path | None = None) -> EvaluationDataset:
@@ -89,6 +101,8 @@ def run_evaluation(
         metrics.append(tenant_isolation_leakage_rate(dataset.tenant_isolation))
     if dataset.provider_failures:
         metrics.append(provider_failure_mapping_accuracy(dataset.provider_failures))
+    if dataset.context_baseline:
+        metrics.extend(context_baseline_metrics(dataset.context_baseline))
 
     sample_count = sum(
         len(collection)
@@ -101,12 +115,17 @@ def run_evaluation(
             dataset.profiles,
             dataset.tenant_isolation,
             dataset.provider_failures,
+            dataset.context_baseline,
         )
     )
     return EvaluationReport(
         dataset_name=dataset_name,
         dataset_version=dataset.dataset_version,
         pipeline_version=dataset.pipeline_version,
+        context_algorithm_version=dataset.context_algorithm_version,
+        context_policy_version=dataset.context_policy_version,
+        token_estimator_name=dataset.token_estimator_name,
+        token_estimator_version=dataset.token_estimator_version,
         extractor_versions=dataset.extractor_versions,
         aggregator_versions=dataset.aggregator_versions,
         profile_algorithm_version=dataset.profile_algorithm_version,

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -11,7 +11,14 @@ from personalization_core.application.inference_policy import (
     InferencePipelineConfig,
     PluginRef,
 )
+from personalization_core.evaluation.runner import (
+    default_context_dataset_path,
+    load_context_dataset,
+    run_evaluation,
+)
 from personalization_core.public import (
+    Candidate,
+    ContextRequest,
     Event,
     EventCreate,
     EventIngestionInput,
@@ -102,6 +109,7 @@ async def smoke() -> None:
             assert exported.feature_states
             assert exported.jobs
             assert exported.jobs[0].payload_digest
+            await smoke_context(engine, subject)
             purge_token = await engine.subjects.issue_purge_token(subject)
             purged = await engine.subjects.purge(subject, purge_token.token)
             assert purged.purged
@@ -114,8 +122,54 @@ async def smoke() -> None:
             assert await restarted.profiles.get_latest(subject) is None
 
 
+async def smoke_context(engine: PersonalizationEngine, subject: SubjectRef) -> None:
+    """The v0.4 read-only Context path and its caller-side Candidate handoff."""
+
+    as_of = datetime.now(UTC) + timedelta(minutes=5)
+    request = ContextRequest(
+        subject=subject, recent_limit=5, long_term_limit=5, as_of=as_of
+    )
+    bundle = await engine.context.resolve(request)
+    replay = await engine.context.resolve(request)
+    metadata = bundle.metadata
+    replay_metadata = replay.metadata
+    assert metadata is not None and replay_metadata is not None
+    assert metadata.context_algorithm_version == "context-resolver-2.0"
+    assert metadata.context_policy_version == "context-policy-2.0"
+    assert metadata.token_estimator_name == "utf8-char-approx"
+    assert metadata.request_digest == replay_metadata.request_digest
+    assert bundle.truncation is not None
+    assert bundle.truncation.reason.value == "no_budget_requested"
+
+    analysis = await engine.context.analysis_input(
+        request,
+        [
+            Candidate(
+                id="smoke-candidate-1",
+                content="a caller-owned candidate body",
+                source="release-smoke",
+                source_version="1",
+            )
+        ],
+    )
+    assert analysis.candidates.candidates[0].content == "a caller-owned candidate body"
+
+
+def smoke_context_baseline() -> None:
+    """The packaged v0.4 Context evaluation baseline runs offline and passes."""
+
+    path = default_context_dataset_path()
+    assert path.is_file()
+    report = run_evaluation(load_context_dataset(), dataset_name="context_v040")
+    assert report.passed
+    assert report.context_algorithm_version == "context-resolver-2.0"
+    assert len(report.metrics) == 9
+    assert report.sample_count == 12
+
+
 def main() -> None:
     asyncio.run(smoke())
+    smoke_context_baseline()
 
 
 if __name__ == "__main__":

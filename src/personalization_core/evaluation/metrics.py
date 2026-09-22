@@ -7,6 +7,7 @@ from collections.abc import Iterable, Sequence
 from .models import (
     ConflictCase,
     ConstraintRetentionCase,
+    ContextBaselineCase,
     InferenceBaselineCase,
     MemoryExtractionCase,
     MetricResult,
@@ -349,3 +350,163 @@ def rebuild_determinism(
         definition="rebuild output digests that remain identical across repeated runs",
         sample_count=len(cases),
     )
+
+
+def context_field_completeness(
+    cases: Sequence[ContextBaselineCase], target: float = 1.0
+) -> MetricResult:
+    observed = sum(
+        min(case.observed_field_count, case.expected_field_count) for case in cases
+    )
+    expected = sum(case.expected_field_count for case in cases)
+    return _result(
+        "context_field_completeness",
+        observed,
+        expected,
+        target,
+        definition="required Context item fields present in the emitted bundle",
+        sample_count=len(cases),
+    )
+
+
+def context_mandatory_retention(
+    cases: Sequence[ContextBaselineCase], target: float = 1.0
+) -> MetricResult:
+    retained = sum(case.mandatory_retained for case in cases)
+    expected = sum(case.mandatory_expected for case in cases)
+    return _result(
+        "context_mandatory_retention",
+        retained,
+        expected,
+        target,
+        definition="mandatory constraints, preferences and conflicts kept under budget",
+        sample_count=len(cases),
+    )
+
+
+def context_evidence_closure(
+    cases: Sequence[ContextBaselineCase], target: float = 1.0
+) -> MetricResult:
+    closed = sum(case.evidence_closed for case in cases)
+    return _result(
+        "context_evidence_closure",
+        closed,
+        len(cases),
+        target,
+        definition="bundles whose evidence ids cover every emitted item reference",
+        sample_count=len(cases),
+    )
+
+
+def context_scope_leakage_rate(
+    cases: Sequence[ContextBaselineCase], target: float = 0.0
+) -> MetricResult:
+    violations = sum(case.scope_violations for case in cases)
+    returned = sum(case.returned_item_count for case in cases)
+    return _result(
+        "context_scope_leakage_rate",
+        violations,
+        returned or len(cases),
+        target,
+        lower_is_better=True,
+        definition="emitted items outside the requested tenant, namespace and subject",
+        sample_count=len(cases),
+    )
+
+
+def context_explicit_precedence(
+    cases: Sequence[ContextBaselineCase], target: float = 1.0
+) -> MetricResult:
+    correct = sum(case.explicit_precedence_correct for case in cases)
+    return _result(
+        "context_explicit_precedence",
+        correct,
+        len(cases),
+        target,
+        definition="explicit statements that outrank inferred behaviour per coordinate",
+        sample_count=len(cases),
+    )
+
+
+def context_conflict_retention(
+    cases: Sequence[ContextBaselineCase], target: float = 1.0
+) -> MetricResult:
+    complete = sum(case.conflict_retained == case.conflict_expected for case in cases)
+    return _result(
+        "context_conflict_retention",
+        complete,
+        len(cases),
+        target,
+        definition=(
+            "cases where every expected explicit/behaviour conflict is still emitted"
+        ),
+        sample_count=len(cases),
+    )
+
+
+def context_ranking_determinism(
+    cases: Sequence[ContextBaselineCase], target: float = 1.0
+) -> MetricResult:
+    stable = sum(case.ranking_stable for case in cases)
+    return _result(
+        "context_ranking_determinism",
+        stable,
+        len(cases),
+        target,
+        definition="repeated builds at one as_of that emit an identical ordering",
+        sample_count=len(cases),
+    )
+
+
+def context_replay_digest(
+    cases: Sequence[ContextBaselineCase], target: float = 1.0
+) -> MetricResult:
+    identical = sum(
+        case.replay_digest_before == case.replay_digest_after for case in cases
+    )
+    return _result(
+        "context_replay_digest",
+        identical,
+        len(cases),
+        target,
+        definition="replay digests that stay identical across repeated builds",
+        sample_count=len(cases),
+    )
+
+
+def context_budget_compliance(
+    cases: Sequence[ContextBaselineCase], target: float = 1.0
+) -> MetricResult:
+    respected = sum(case.budget_respected for case in cases)
+    return _result(
+        "context_budget_compliance",
+        respected,
+        len(cases),
+        target,
+        definition=(
+            "builds that fit their token budget, or stop without dropping mandatory "
+            "items when the mandatory set alone is too large"
+        ),
+        sample_count=len(cases),
+    )
+
+
+CONTEXT_METRICS = (
+    context_field_completeness,
+    context_mandatory_retention,
+    context_evidence_closure,
+    context_scope_leakage_rate,
+    context_explicit_precedence,
+    context_conflict_retention,
+    context_ranking_determinism,
+    context_replay_digest,
+    context_budget_compliance,
+)
+
+
+def context_baseline_metrics(
+    cases: Sequence[ContextBaselineCase],
+) -> list[MetricResult]:
+    """Compute every v0.4 Context metric over one baseline dataset."""
+
+    return [metric(cases) for metric in CONTEXT_METRICS]

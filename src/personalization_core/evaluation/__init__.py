@@ -1,9 +1,20 @@
 """Deterministic, provider-independent evaluation utilities."""
 
 from .metrics import (
+    CONTEXT_METRICS,
     candidate_gate_accuracy,
     conflict_retention_rate,
+    context_baseline_metrics,
+    context_budget_compliance,
+    context_conflict_retention,
     context_constraint_retention,
+    context_evidence_closure,
+    context_explicit_precedence,
+    context_field_completeness,
+    context_mandatory_retention,
+    context_ranking_determinism,
+    context_replay_digest,
+    context_scope_leakage_rate,
     evidence_coverage,
     explicit_precedence_accuracy,
     memory_extraction_precision,
@@ -19,24 +30,46 @@ from .metrics import (
 )
 from .models import (
     CalibrationBin,
+    ContextBaselineCase,
     EvaluationDataset,
     EvaluationReport,
     InferenceBaselineCase,
     MetricResult,
 )
-from .runner import load_dataset, run_evaluation
+from .runner import (
+    default_context_dataset_path,
+    default_dataset_path,
+    load_context_dataset,
+    load_dataset,
+    run_evaluation,
+)
 
 __all__ = [
+    "CONTEXT_METRICS",
     "EvaluationDataset",
     "EvaluationReport",
     "CalibrationBin",
+    "ContextBaselineCase",
     "InferenceBaselineCase",
     "MetricResult",
     "candidate_gate_accuracy",
+    "context_baseline_metrics",
+    "context_budget_compliance",
+    "context_conflict_retention",
     "context_constraint_retention",
+    "context_evidence_closure",
+    "context_explicit_precedence",
+    "context_field_completeness",
+    "context_mandatory_retention",
+    "context_ranking_determinism",
+    "context_replay_digest",
+    "context_scope_leakage_rate",
     "conflict_retention_rate",
+    "default_context_dataset_path",
+    "default_dataset_path",
     "evidence_coverage",
     "explicit_precedence_accuracy",
+    "load_context_dataset",
     "load_dataset",
     "memory_extraction_precision",
     "memory_extraction_recall",

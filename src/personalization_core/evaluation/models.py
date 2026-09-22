@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import re
 from typing import Self
 
 from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from personalization_core.domain.base import StrictFrozenDomainModel
+from personalization_core.domain.context import ContextTruncationReason
 from personalization_core.domain.enums import ResolutionType
 from personalization_core.domain.types import NonEmptyString
+
+_DIGEST_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
 class _EvaluationModel(StrictFrozenDomainModel):
@@ -169,9 +173,92 @@ class InferenceBaselineCase(_EvaluationModel):
         return self
 
 
+_CONTEXT_SECTIONS = frozenset(
+    {
+        "hard_constraints",
+        "explicit_preferences",
+        "inferred_preferences",
+        "recent_interests",
+        "long_term_interests",
+        "conflicts",
+        "memories",
+        "structured_constraints",
+        "structured_interests",
+        "structured_conflicts",
+        "evidence_ids",
+        "metadata",
+        "truncation",
+        "source_summary",
+    }
+)
+
+
+class ContextBaselineCase(_EvaluationModel):
+    """One deterministic v0.4 Context build, measured as ids, counts and digests.
+
+    Nothing in a case may carry user text: every string is a case/scenario name, a
+    selector label, or a lowercase SHA-256 digest.
+    """
+
+    case_id: NonEmptyString
+    scenario: NonEmptyString
+    selectors: list[NonEmptyString] = Field(min_length=1)
+    expected_sections: list[NonEmptyString] = Field(min_length=1)
+    token_budget: int | None = Field(default=None, ge=1, le=1_000_000, strict=True)
+    expected_field_count: int = Field(ge=1, strict=True)
+    observed_field_count: int = Field(ge=0, strict=True)
+    returned_item_count: int = Field(ge=0, strict=True)
+    scope_violations: int = Field(ge=0, strict=True)
+    mandatory_expected: int = Field(ge=0, strict=True)
+    mandatory_retained: int = Field(ge=0, strict=True)
+    evidence_reference_count: int = Field(ge=0, strict=True)
+    evidence_closed: bool
+    explicit_precedence_correct: bool
+    conflict_expected: int = Field(ge=0, strict=True)
+    conflict_retained: int = Field(ge=0, strict=True)
+    ranking_stable: bool
+    replay_digest_before: NonEmptyString
+    replay_digest_after: NonEmptyString
+    estimated_tokens: int = Field(ge=0, strict=True)
+    truncation_reason: ContextTruncationReason
+    budget_respected: bool
+
+    @field_validator("truncation_reason", mode="before")
+    @classmethod
+    def parse_truncation_reason(cls, value: object) -> ContextTruncationReason:
+        return ContextTruncationReason(value)
+
+    @model_validator(mode="after")
+    def validate_case(self) -> Self:
+        _require_unique(self.selectors, "selectors")
+        _require_unique(self.expected_sections, "expected_sections")
+        unknown = set(self.expected_sections) - _CONTEXT_SECTIONS
+        if unknown:
+            raise ValueError(f"unknown context sections: {sorted(unknown)}")
+        if self.mandatory_retained > self.mandatory_expected:
+            raise ValueError("mandatory_retained cannot exceed mandatory_expected")
+        if self.observed_field_count > self.expected_field_count:
+            raise ValueError("observed_field_count cannot exceed expected_field_count")
+        if self.scope_violations > self.returned_item_count:
+            raise ValueError("scope_violations cannot exceed returned_item_count")
+        if self.conflict_retained > self.conflict_expected:
+            raise ValueError("conflict_retained cannot exceed conflict_expected")
+        if not _DIGEST_RE.fullmatch(self.replay_digest_before):
+            raise ValueError("replay_digest_before must be a lowercase SHA-256 digest")
+        if not _DIGEST_RE.fullmatch(self.replay_digest_after):
+            raise ValueError("replay_digest_after must be a lowercase SHA-256 digest")
+        if self.token_budget is None and not self.budget_respected:
+            raise ValueError("an unbudgeted build always respects its budget")
+        return self
+
+
 class EvaluationDataset(_EvaluationModel):
     dataset_version: NonEmptyString = "legacy-1"
     pipeline_version: NonEmptyString = "unspecified"
+    context_algorithm_version: NonEmptyString = "unspecified"
+    context_policy_version: NonEmptyString = "unspecified"
+    token_estimator_name: NonEmptyString = "unspecified"
+    token_estimator_version: NonEmptyString = "unspecified"
     extractor_versions: list[NonEmptyString] = Field(
         default_factory=list[NonEmptyString]
     )
@@ -200,6 +287,9 @@ class EvaluationDataset(_EvaluationModel):
     inference_baseline: list[InferenceBaselineCase] = Field(
         default_factory=list[InferenceBaselineCase]
     )
+    context_baseline: list[ContextBaselineCase] = Field(
+        default_factory=list[ContextBaselineCase]
+    )
 
     @model_validator(mode="after")
     def validate_case_ids(self) -> Self:
@@ -211,6 +301,7 @@ class EvaluationDataset(_EvaluationModel):
             "profiles": self.profiles,
             "tenant_isolation": self.tenant_isolation,
             "provider_failures": self.provider_failures,
+            "context_baseline": self.context_baseline,
         }
         for name, cases in collections.items():
             _require_unique([case.case_id for case in cases], f"{name} case_id")
@@ -228,6 +319,7 @@ class EvaluationDataset(_EvaluationModel):
                 self.tenant_isolation,
                 self.provider_failures,
                 self.inference_baseline,
+                self.context_baseline,
             )
         ):
             raise ValueError("evaluation dataset must contain at least one case")
@@ -271,6 +363,10 @@ class EvaluationReport(_EvaluationModel):
     dataset_name: NonEmptyString = "evaluation"
     dataset_version: NonEmptyString = "legacy-1"
     pipeline_version: NonEmptyString = "unspecified"
+    context_algorithm_version: NonEmptyString = "unspecified"
+    context_policy_version: NonEmptyString = "unspecified"
+    token_estimator_name: NonEmptyString = "unspecified"
+    token_estimator_version: NonEmptyString = "unspecified"
     extractor_versions: list[NonEmptyString] = Field(
         default_factory=list[NonEmptyString]
     )
@@ -299,6 +395,7 @@ __all__ = [
     "ConflictCase",
     "CalibrationBin",
     "ConstraintRetentionCase",
+    "ContextBaselineCase",
     "EvaluationDataset",
     "EvaluationReport",
     "InferenceBaselineCase",
