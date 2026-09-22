@@ -612,9 +612,25 @@ class FeatureService:
 
         states: list[FeatureState] = []
         for value_key in sorted(grouped):
+            grouped_observations = grouped[value_key]
+            valid_from = min(
+                observation.valid_from or observation.occurred_at
+                for observation in grouped_observations
+            )
+            valid_until_values = [
+                observation.valid_until for observation in grouped_observations
+            ]
+            defined_valid_untils: list[datetime] = [
+                value for value in valid_until_values if value is not None
+            ]
+            valid_until: datetime | None = (
+                max(defined_valid_untils)
+                if len(defined_valid_untils) == len(valid_until_values)
+                else None
+            )
             for aggregator in self._aggregators_for(dimension, pipeline):
                 try:
-                    draft = aggregator.aggregate(grouped[value_key], as_of)
+                    draft = aggregator.aggregate(grouped_observations, as_of)
                 except ValueError as error:
                     if str(error) == "no observations are valid at the requested as_of":
                         continue
@@ -628,6 +644,8 @@ class FeatureService:
                     pipeline_version=self._state_pipeline_version(pipeline),
                     as_of=as_of,
                     updated_at=updated_at,
+                    valid_from=valid_from,
+                    valid_until=valid_until,
                     **state_draft.model_dump(exclude_none=True),
                 )
                 states.append(

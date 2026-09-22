@@ -31,6 +31,7 @@ from personalization_core.application.dto import (
 )
 from personalization_core.application.event_service import EventService
 from personalization_core.application.feature_service import FeatureService
+from personalization_core.application.inference_policy import InferencePipelineConfig
 from personalization_core.application.job_service import JobService
 from personalization_core.application.memory_consolidation_service import (
     MemoryConsolidationService,
@@ -515,6 +516,7 @@ class PersonalizationEngine:
         retention_hook: RetentionHook | None = None,
         metrics: MetricsRegistry | None = None,
         feature_registry: FeatureExtractorRegistry | None = None,
+        pipeline_config: InferencePipelineConfig | None = None,
     ) -> PersonalizationEngine:
         active_clock = clock or SystemClock()
         job_service = JobService(active_clock, uow_factory)
@@ -573,15 +575,32 @@ class PersonalizationEngine:
             subject_service,
             feature_registry or FeatureExtractorRegistry.with_builtins(),
             metrics=active_metrics,
+            pipeline_config=pipeline_config,
             job_service=job_service,
         )
         memory_consolidation_service = MemoryConsolidationService(
             uow_factory, active_clock, subject_service
         )
+        pipeline_resolver = None
+        if pipeline_config is not None:
+            active_pipeline = pipeline_config
+
+            def resolve_pipeline(
+                name: str, version: str
+            ) -> InferencePipelineConfig | None:
+                if (name, version) == (
+                    active_pipeline.name,
+                    active_pipeline.version,
+                ):
+                    return active_pipeline
+                return None
+
+            pipeline_resolver = resolve_pipeline
         job_handlers = InferenceJobHandlers(
             feature_service=feature_service,
             profile_service=profile_service,
             memory_consolidation_service=memory_consolidation_service,
+            pipeline_resolver=pipeline_resolver,
         )
         job_worker = JobWorker(
             uow_factory,
@@ -610,6 +629,7 @@ class PersonalizationEngine:
         path: str | Path = ":memory:",
         *,
         feature_registry: FeatureExtractorRegistry | None = None,
+        pipeline_config: InferencePipelineConfig | None = None,
     ) -> PersonalizationEngine:
         path_text = str(path)
         if path_text not in {":memory:", ""}:
@@ -633,6 +653,7 @@ class PersonalizationEngine:
             clock=active_clock,
             engine=db_engine,
             feature_registry=feature_registry,
+            pipeline_config=pipeline_config,
         )
         sdk._owns_engine = True
         sdk._schema_initializer = initialize_schema
@@ -853,6 +874,7 @@ def from_components(
     retention_hook: RetentionHook | None = None,
     metrics: MetricsRegistry | None = None,
     feature_registry: FeatureExtractorRegistry | None = None,
+    pipeline_config: InferencePipelineConfig | None = None,
 ) -> PersonalizationEngine:
     return PersonalizationEngine.from_components(
         uow_factory=uow_factory,
@@ -868,4 +890,5 @@ def from_components(
         retention_hook=retention_hook,
         metrics=metrics,
         feature_registry=feature_registry,
+        pipeline_config=pipeline_config,
     )
