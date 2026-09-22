@@ -126,12 +126,16 @@ Event + Memory + Evidence
        ↓
 Feature Observation → Feature State
        ↓
-Profile Snapshot → Context Bundle
+Profile Snapshot → Context Bundle（结构化视图 + 来源 + 构建元数据）
        ↓
-Agent / Application / Recommender
+CandidateSet（调用方自己的候选）
+       ↓
+Agent / Application / Recommender → 可选 LLM
 ```
 
 Core 保存原始事件这一事实来源；Memory、Feature State、Profile Snapshot 和 Context Bundle 都是带证据、可审计或可重建的派生结果。
+
+Context Bundle 交给调用方后即结束：Core 不调用 LLM、不生成或解析自然语言，也不会把模型答案写回事实。候选（Candidate）和模型输出始终属于调用方；要把结论变成事实，必须显式写入 Event 或 Memory。边界定义见 [`docs/context-llm-boundary.md`](docs/context-llm-boundary.md)。
 
 ## 最重要的三个概念
 
@@ -139,7 +143,7 @@ Core 保存原始事件这一事实来源；Memory、Feature State、Profile Sna
 | --- | --- | --- |
 | `Event` | 用户做过什么 | 只追加；通过 `idempotency_key` 支持安全重放 |
 | `Memory` | 用户明确表达或经确认的事实、偏好、约束、目标或指令 | 可修订；保留 revision 和证据；明确记忆优先于行为推断 |
-| `ContextBundle` | 当前任务真正需要的上下文 | 硬约束优先；包含相关记忆、近期/长期兴趣、冲突和证据 |
+| `ContextBundle` | 当前任务真正需要的上下文 | 硬约束与冲突优先，永不静默丢弃；包含相关记忆、近期/长期兴趣、明确与推断偏好，每项都带 score、confidence、来源与证据引用，外加可重放的 `metadata` 和 `truncation` |
 
 所有数据都属于 `(tenant_id, namespace, subject_id)`。Core 不允许仅凭一个用户 ID 查询数据。
 
@@ -156,6 +160,8 @@ Core 保存原始事件这一事实来源；Memory、Feature State、Profile Sna
 - [`docs/inference-guide.md`](docs/inference-guide.md)：Event 到 candidate/established、冲突和重建的完整流程。
 - [`docs/durable-jobs.md`](docs/durable-jobs.md)：Embedded drain、Server worker、lease、retry 和故障恢复。
 - [`docs/migration-compatibility-0.3.0.md`](docs/migration-compatibility-0.3.0.md)：v0.2→v0.3 迁移和回滚限制。
+- [`docs/context-contract-v0.4.md`](docs/context-contract-v0.4.md)：v0.4 Context 分栏、排序、token 预算和重放契约。
+- [`docs/context-llm-boundary.md`](docs/context-llm-boundary.md)：Context 与调用方 LLM/排序系统的职责边界。
 - [`docs/privacy.md`](docs/privacy.md)：导出、软删除、purge、审计和 Provider 数据出站边界。
 - [`docs/architecture.md`](docs/architecture.md)：模块边界和依赖方向。
 

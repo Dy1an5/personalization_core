@@ -89,6 +89,45 @@ The v0.2.0 cross-entry matrix is maintained in
 Remote SDK and optional mapping preserve the same created/replayed/conflict,
 scope, Evidence and structured Context semantics.
 
+## v0.4 Context resolution
+
+`POST /v1/subjects/{subject_id}/context:resolve` keeps every v0.3 request field and
+adds one optional `policy_version` (default `context-policy-2.0`). Unknown fields
+are rejected, `as_of` must be timezone-aware, and a naive timestamp is a
+`400 INVALID_ARGUMENT` rather than a server error:
+
+```json
+{
+  "query": "what should the reply recommend",
+  "topic": "news",
+  "as_of": "2026-09-20T12:00:00Z",
+  "token_budget": 1200,
+  "recent_limit": 5,
+  "long_term_limit": 10,
+  "include_inferred": true
+}
+```
+
+The `data` envelope is the structured `ContextBundle`: the v0.3 sections
+(`hard_constraints`, `memories`, `recent_interests`, `long_term_interests`,
+`conflicts`, `evidence_ids`, `estimated_tokens`, `truncated`) plus the additive v0.4
+views `structured_constraints`, `explicit_preferences`, `inferred_preferences`,
+`structured_interests`, `structured_conflicts`, `metadata`, `truncation` and
+`source_summary`. A complete payload, generated from the shipped evaluation baseline,
+is in [`context-contract-v0.4.md`](context-contract-v0.4.md) §12; the section-to-source
+rules, ranking key, budget semantics and replay fields are normative there.
+
+Candidate content is never part of this endpoint. Callers build
+`ContextAnalysisInput` locally through the SDK composer; the request body above has no
+candidates field, and an unknown field is a `400`. Error responses report `loc`, `type`
+and `message` only, never the submitted value, and an unknown subject and a
+foreign-scope subject both answer `404 SUBJECT_NOT_FOUND` so existence is not disclosed.
+
+`MetricsRegistry` (reachable from the Engine as `engine.metrics` and injectable per
+service) records `context_builds_total{status,truncated}`; labels pass through
+`safe_metric_label`, so no subject, query or body text can appear in a metric name.
+Exposing that registry over HTTP is a deployment concern and is not a Core route.
+
 ## v0.3 inference and Job endpoints
 
 `POST /v1/subjects/{subject_id}/profiles:rebuild` accepts the optional profile

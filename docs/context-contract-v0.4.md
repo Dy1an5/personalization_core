@@ -316,8 +316,8 @@ budget, estimated tokens, `truncated`/`reason`. Never a query, `content`,
 `ContextAnalysisInput` is the only handoff object and is a plain serialisable DTO:
 
 - `bundle`: the `ContextBundle`;
-- `candidates`: caller-provided `CandidateSet`;
-- `candidate_set_version` and per-candidate `source`/`version` digests.
+- `candidates`: caller-provided `CandidateSet`, whose `version` labels the candidate set the
+  caller built (the SDK composer defaults it to `caller-candidates-1`).
 
 A `Candidate` carries a stable non-empty `id` (≤ 200 characters), non-empty `content`
 (≤ 20 000 characters), JSON-safe controlled `metadata` (any value that is not JSON-safe is
@@ -398,3 +398,335 @@ to the HTTP schema; the Remote SDK deliberately omits it from the wire payload.
    boundary in later Steps, never a silent fallback to a different ranking.
 6. No v0.4 Step may add a database table, migration, LLM client, tokenizer dependency,
    Context cache or candidate persistence. If it seems necessary, that Step is marked `[!]`.
+
+
+## 12. Example payload
+
+One real build from the Step 5.3 baseline store: six explicit Memories (a global
+constraint, a TOPIC-scoped constraint, a global preference, a TOPIC-scoped preference,
+an expired preference and a fact), four FeatureStates (one expired, plus a `go`/`rust`
+tie group), and a behaviour signal that contradicts the explicit Python preference. The
+request pins `as_of`, sets `include_inferred` and a `token_budget` the bundle fits
+inside.
+
+Verbatim except that the raw v0.3 sections (`recent_interests`, `long_term_interests`,
+`conflicts`) and some `MemoryRecord` fields are replaced by an explanatory string, since
+§10 already freezes their shape:
+
+```json
+{
+  "subject": {
+    "tenant_id": "tenant-a",
+    "namespace": "default",
+    "subject_id": "ctx-a"
+  },
+  "query_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "generated_at": "2026-09-20T12:00:00Z",
+  "hard_constraints": [
+    {
+      "id": "00000000-0000-0000-0000-000000000191",
+      "key": "safety.no_secrets",
+      "kind": "constraint",
+      "content": "Never reveal secrets in any reply",
+      "authority": "explicit",
+      "polarity": "negative",
+      "scope": "global",
+      "confidence": 1.0,
+      "state": "active",
+      "created_at": "2026-09-18T12:00:00Z"
+    }
+  ],
+  "memories": [
+    {
+      "memory": {
+        "id": "00000000-0000-0000-0000-000000000193",
+        "key": "topic.python",
+        "kind": "preference",
+        "content": "Prefers Python for data work",
+        "target": {
+          "dimension": "topic",
+          "value_key": "python"
+        },
+        "authority": "explicit",
+        "polarity": "positive",
+        "scope": "global",
+        "confidence": 1.0
+      },
+      "score": 1.0,
+      "sources": [
+        "structured"
+      ],
+      "evidence_ids": [
+        "00000000-0000-0000-0000-0000000001f5"
+      ],
+      "matched_terms": []
+    }
+  ],
+  "recent_interests": [
+    "…3 FeatureState items, unchanged v0.3 shape…"
+  ],
+  "long_term_interests": [
+    "…1 FeatureState items, unchanged v0.3 shape…"
+  ],
+  "conflicts": [
+    "…1 PreferenceConflict, unchanged v0.3 shape…"
+  ],
+  "structured_constraints": [
+    {
+      "memory_id": "00000000-0000-0000-0000-000000000191",
+      "key": "safety.no_secrets",
+      "kind": "constraint",
+      "content": "Never reveal secrets in any reply",
+      "structured_value": null,
+      "authority": "explicit",
+      "scope": "global",
+      "scope_value": null,
+      "polarity": "negative",
+      "score": -1.0,
+      "confidence": 1.0,
+      "provenance": {
+        "source": "constraint",
+        "evidence_refs": [
+          "evidence:00000000-0000-0000-0000-0000000001f5"
+        ],
+        "valid_from": null,
+        "valid_until": null,
+        "algorithm_version": "context-policy-2.0",
+        "producer_name": null,
+        "producer_version": null,
+        "pipeline_name": "personalization-core.context",
+        "pipeline_version": "context-policy-2.0"
+      }
+    }
+  ],
+  "explicit_preferences": [
+    {
+      "source": "explicit",
+      "dimension": "topic",
+      "value_key": "python",
+      "value": null,
+      "polarity": "positive",
+      "score": 1.0,
+      "confidence": 1.0,
+      "memory_ids": [
+        "00000000-0000-0000-0000-000000000193"
+      ],
+      "feature_state_key": "[\"topic\",\"python\",\"frequency\",\"1.0\",\"baseline\",\"1.0\"]",
+      "resolution": "explicit_overrides_behavior",
+      "provenance": {
+        "source": "explicit",
+        "evidence_refs": [
+          "evidence:00000000-0000-0000-0000-0000000001f5",
+          "evidence:00000000-0000-0000-0000-0000000001f6"
+        ],
+        "valid_from": null,
+        "valid_until": null,
+        "algorithm_version": "profile-resolver-1.0",
+        "producer_name": "personalization-core.context",
+        "producer_version": "context-policy-2.0",
+        "pipeline_name": null,
+        "pipeline_version": null
+      }
+    }
+  ],
+  "inferred_preferences": [
+    {
+      "source": "inferred",
+      "dimension": "topic",
+      "value_key": "go",
+      "value": null,
+      "polarity": "positive",
+      "score": 0.4,
+      "confidence": 0.4,
+      "memory_ids": [],
+      "feature_state_key": "[\"topic\",\"go\",\"frequency\",\"1.0\",\"baseline\",\"1.0\"]",
+      "resolution": "behavior_only",
+      "provenance": {
+        "source": "inferred",
+        "evidence_refs": [
+          "evidence:00000000-0000-0000-0000-0000000001f6"
+        ],
+        "valid_from": "2026-09-19T12:00:00Z",
+        "valid_until": "2026-09-21T12:00:00Z",
+        "algorithm_version": "1.0",
+        "producer_name": null,
+        "producer_version": null,
+        "pipeline_name": "baseline",
+        "pipeline_version": "1.0"
+      }
+    }
+  ],
+  "structured_interests": [
+    {
+      "horizon": "recent",
+      "dimension": "topic",
+      "value_key": "python",
+      "value": null,
+      "polarity": "negative",
+      "horizon_score": -0.6,
+      "score": -0.36,
+      "confidence": 0.6,
+      "feature_state_key": "[\"topic\",\"python\",\"frequency\",\"1.0\",\"baseline\",\"1.0\"]",
+      "aggregator_name": "frequency",
+      "provenance": {
+        "source": "feature_state",
+        "evidence_refs": [
+          "evidence:00000000-0000-0000-0000-0000000001f6"
+        ],
+        "valid_from": "2026-09-19T12:00:00Z",
+        "valid_until": "2026-09-21T12:00:00Z",
+        "algorithm_version": "1.0",
+        "producer_name": null,
+        "producer_version": null,
+        "pipeline_name": "baseline",
+        "pipeline_version": "1.0"
+      }
+    }
+  ],
+  "structured_conflicts": [
+    {
+      "dimension": "topic",
+      "value_key": "python",
+      "memory_ids": [
+        "00000000-0000-0000-0000-000000000193"
+      ],
+      "memory_polarity": "positive",
+      "memory_confidence": 1.0,
+      "memory_evidence_refs": [
+        "evidence:00000000-0000-0000-0000-0000000001f5"
+      ],
+      "feature_state_key": "[\"topic\",\"python\",\"frequency\",\"1.0\",\"baseline\",\"1.0\"]",
+      "behavior_polarity": "negative",
+      "behavior_score": -0.6,
+      "behavior_evidence_refs": [
+        "evidence:00000000-0000-0000-0000-0000000001f6"
+      ],
+      "reason": "explicit_or_confirmed_memory_overrides_behavior",
+      "algorithm_version": "1.0",
+      "pipeline_name": "baseline",
+      "pipeline_version": "1.0",
+      "provenance": {
+        "source": "explicit",
+        "evidence_refs": [
+          "evidence:00000000-0000-0000-0000-0000000001f5",
+          "evidence:00000000-0000-0000-0000-0000000001f6"
+        ],
+        "valid_from": "2026-09-19T12:00:00Z",
+        "valid_until": "2026-09-21T12:00:00Z",
+        "algorithm_version": "1.0",
+        "producer_name": "personalization-core.context",
+        "producer_version": "context-policy-2.0",
+        "pipeline_name": null,
+        "pipeline_version": null
+      }
+    }
+  ],
+  "evidence_ids": [
+    "00000000-0000-0000-0000-0000000001f5"
+  ],
+  "estimated_tokens": 3776,
+  "truncated": false,
+  "algorithm_version": "context-resolver-2.0",
+  "full_text_index_version": "none",
+  "vector_index_version": "none",
+  "metadata": {
+    "context_algorithm_version": "context-resolver-2.0",
+    "context_policy_version": "context-policy-2.0",
+    "as_of": "2026-09-20T12:00:00Z",
+    "generated_at": "2026-09-20T12:00:00Z",
+    "request_digest": "db85fce63080e142a921bf122ad2a920bafd72e235515e6eaa4244f225f3db49",
+    "token_estimator_name": "utf8-char-approx",
+    "token_estimator_version": "1.0",
+    "full_text_index_version": "none",
+    "vector_index_version": "none",
+    "reranker_version": "none",
+    "profile_id": "dd4eb908-3562-4bad-b326-f1dd60ff5b84",
+    "profile_version": 1,
+    "source_watermark": null,
+    "input_summary": {
+      "memory_count": 3,
+      "feature_state_count": 4,
+      "preference_count": 3,
+      "conflict_count": 1,
+      "retrieval_candidate_count": 3
+    }
+  },
+  "truncation": {
+    "requested_budget": 5000,
+    "estimated_tokens": 3776,
+    "mandatory_tokens": 735,
+    "optional_tokens": 3041,
+    "truncated": false,
+    "reason": "within_budget",
+    "sections": {
+      "hard_constraints": {
+        "selected": 1,
+        "omitted": 0
+      },
+      "conflicts": {
+        "selected": 1,
+        "omitted": 0
+      },
+      "explicit_preferences": {
+        "selected": 1,
+        "omitted": 0
+      },
+      "inferred_preferences": {
+        "selected": 2,
+        "omitted": 0
+      },
+      "recent_interests": {
+        "selected": 3,
+        "omitted": 0
+      },
+      "long_term_interests": {
+        "selected": 3,
+        "omitted": 0
+      },
+      "memories": {
+        "selected": 2,
+        "omitted": 0
+      }
+    }
+  },
+  "source_summary": {
+    "structured": 2,
+    "full_text": 0,
+    "vector": 0,
+    "reranked": 0
+  }
+}
+```
+
+Reading the example:
+
+- `hard_constraints[0]` is the v0.3 `MemoryRecord`; `structured_constraints[0]` is its
+  `ContextConstraint` mirror and points back with `memory_id`, costs `score: -1.0` for the
+  negative polarity, and carries the bound evidence reference.
+- `explicit_preferences[0]` wins over behaviour (`resolution: explicit_overrides_behavior`)
+  while `structured_conflicts[0]` keeps both sides with their own evidence — the contradiction
+  is visible, not resolved away.
+- `inferred_preferences[0]` (`value_key: go`) has `memory_ids: []`, provenance from the
+  `baseline` pipeline, and the FeatureState validity window; it only appears because
+  `include_inferred` was requested.
+- `metadata.request_digest` plus `as_of` and the version fields replay this build;
+  `truncation.sections` counts every one of the seven sections, and `mandatory_tokens`
+  is the cost of the constraint and conflict entries that would survive any budget.
+- `estimated_tokens` (3776) is the `utf8-char-approx/1.0` estimate, not a model's token count.
+
+## 13. Non-goals
+
+What v0.4.0 deliberately does not do:
+
+- No LLM, embedding, tokenizer or prompt dependency, and no natural-language output or
+  parsing anywhere in Core.
+- No recommendation, ranking-quality or relevance judgement over the caller's candidates;
+  Core orders Context items with the deterministic key in §6 and nothing else.
+- No promised token accuracy: `estimated_tokens` is the injected estimator's approximation,
+  and no number here equals a specific model's tokenizer.
+- No Context or Candidate persistence: no table, migration, cache, queue entry or default
+  audit payload. Replaying a build means re-issuing the same request, not reading a store.
+- No automatic feedback learning: a model answer becomes a fact only through the caller's
+  explicit Event/Memory write.
+- No migration of v0.3 semantics: the compatibility matrix in §10 and the four declared
+  behaviour changes are the whole delta.

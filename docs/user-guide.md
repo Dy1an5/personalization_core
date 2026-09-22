@@ -252,7 +252,20 @@ bundle = await engine.context.resolve(
 - `evidence_ids`：支持当前结果的证据；
 - `truncated`：受 token budget 限制时是否发生裁剪。
 
-没有 Embedding 或 VectorIndex 时，Core 仍可使用结构化过滤和全文检索；硬约束不会因为 token budget 变小而被静默删除。
+v0.4 起额外提供结构化视图和构建元数据（均为附加字段，v0.3 字段含义不变）：
+
+- `structured_constraints`、`explicit_preferences`、`inferred_preferences`、
+  `structured_interests`、`structured_conflicts`：带 score、confidence、provenance 和
+  evidence 引用，可直接交给 Agent 决策，不需要再从原文猜测；
+- `metadata`：Context 算法/策略版本、`as_of`、`request_digest`、estimator 与索引版本、
+  Profile 版本和输入计数，用于重放和解释同一次构建；
+- `truncation`：请求预算、估算 token、mandatory/optional token 和每个分栏的
+  selected/omitted 计数；
+- `source_summary`：结构化、全文、向量和重排各来源命中的数量。
+
+没有 Embedding 或 VectorIndex 时，Core 仍可使用结构化过滤和全文检索；硬约束和冲突不会因为 token budget 变小而被静默删除——超出 mandatory 时 `truncation.reason` 会是
+`mandatory_items_exceed_budget`，并报告实际 token。`estimated_tokens` 是所注入 estimator 的
+近似值（默认 `utf8-char-approx/1.0`），不是任何模型的真实 token 数。
 
 ## 8. 解释一个偏好来源
 
@@ -398,6 +411,68 @@ Context Resolver 的目标是返回与当前任务相关的有限上下文，而
 
 同步客户端内部管理 event loop，只适合普通同步代码。在 async 函数、Notebook、ASGI handler 中改用异步 Engine 或 `AsyncPersonalizationClient`。
 
+## 13. v0.4 Context 与 LLM 交接边界
+
+Context 是 Core 的终点，也是调用方分析系统的起点。Core 不调用模型、不生成自然语言、
+不解析自然语言，也不会把模型输出写回 Event、Evidence、Memory、FeatureState 或 Profile。
+
+交接对象只有一个：
+
+```python
+from personalization_core.public import Candidate
+
+analysis = await engine.context.analysis_input(
+    ContextRequest(subject=subject, query="python", as_of=as_of),
+    [
+        Candidate(
+            id="doc-7",
+            content="调用方自己检索到的正文",
+            source="caller-retriever",
+            source_version="1",
+        )
+    ],
+)
+```
+
+`ContextAnalysisInput` 只含 `bundle` 和 `candidates`，没有任何 persist/apply/write-back
+方法；候选不落库、不进 audit、不进 Job，也从不通过 `context:resolve` 发往服务端。
+
+如果确实要把模型结论变成事实，必须由调用方显式写入，并自带权威与来源：
+
+```python
+await engine.events.ingest_event(  # 观测到的行为
+    subject,
+    EventIngestionInput(
+        event=EventCreate(
+            event_type="assistant.feedback",
+            source="my-analysis-system",
+            idempotency_key="decision-20260923-001",
+            occurred_at=as_of,
+            schema_version="1",
+            polarity=Polarity.POSITIVE,
+            properties={"topic": "python"},
+        )
+    ),
+)
+await engine.memories.add_memory(  # 用户明确表达过的内容
+    subject,
+    MemoryCreateInput(
+        key="topic.python",
+        kind=MemoryKind.PREFERENCE,
+        content="用户确认偏好 Python",
+        target=PreferenceTarget(dimension="language", value_key="python"),
+        polarity=Polarity.POSITIVE,
+        actor="user",
+        reason="explicit confirmation",
+    ),
+)
+await engine.profiles.refresh(subject)
+```
+
+写入后仍遵循既有规则：明确表达优先于行为推断，冲突会被保留并返回。
+完整边界见 [`context-llm-boundary.md`](context-llm-boundary.md)，字段与算法契约见
+[`context-contract-v0.4.md`](context-contract-v0.4.md)。
+
 ## 相关文档
 
 - [`README.md`](../README.md)：项目首页和最短入门。
@@ -412,3 +487,5 @@ Context Resolver 的目标是返回与当前任务相关的有限上下文，而
 - [`inference-guide.md`](inference-guide.md)：v0.3 推断、冲突和重建。
 - [`durable-jobs.md`](durable-jobs.md)：Job 运维与故障恢复。
 - [`migration-compatibility-0.3.0.md`](migration-compatibility-0.3.0.md)：迁移兼容性。
+- [`context-contract-v0.4.md`](context-contract-v0.4.md)：v0.4 Context 契约。
+- [`context-llm-boundary.md`](context-llm-boundary.md)：Context 与 LLM 的职责边界。

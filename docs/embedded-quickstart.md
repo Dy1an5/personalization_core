@@ -172,3 +172,54 @@ profile = await engine.profiles.get_latest(subject)
 The queue is at-least-once and handlers are idempotent. For a long-running local
 service use `start_job_worker()`/`stop_job_worker()`; do not treat a Job accepted
 response as a completed Profile.
+
+## v0.4 structured Context and the analysis handoff
+
+`resolve` returns one `ContextBundle` that carries both the v0.3 raw sections and the
+v0.4 structured views, each item traceable to a Memory id or FeatureState key plus its
+evidence references:
+
+```python
+bundle = await engine.context.resolve(
+    ContextRequest(
+        subject=subject,
+        query="python",
+        include_inferred=True,
+        token_budget=1200,
+        as_of=as_of,
+    )
+)
+assert bundle.structured_constraints[0].provenance.evidence_refs
+assert bundle.explicit_preferences or bundle.inferred_preferences
+assert bundle.metadata is not None and bundle.truncation is not None
+assert bundle.metadata.token_estimator_name == "utf8-char-approx"
+```
+
+`estimated_tokens` is an approximation from the injected
+[`TokenBudgetEstimator`](context-contract-v0.4.md) implementation, never a model's real
+token count. Pass your own estimator to `from_sqlite(...)`/`from_components(...)` to
+align the budget with the tokenizer you actually use.
+
+Pair the bundle with candidates you retrieved yourself, locally:
+
+```python
+from personalization_core.public import Candidate
+
+analysis = await engine.context.analysis_input(
+    ContextRequest(subject=subject, query="python", as_of=as_of),
+    [
+        Candidate(
+            id="doc-7",
+            content="document text owned by the caller",
+            source="caller-retriever",
+            source_version="1",
+        )
+    ],
+)
+```
+
+No model call happens anywhere in Core, nothing is written, and the candidates never
+leave the process. If a model's conclusion should become a fact, ingest it explicitly
+(`engine.events.ingest_event(...)` or `engine.memories.add_memory(...)`) and then
+refresh the Profile; see
+[`context-llm-boundary.md`](context-llm-boundary.md) for that boundary.

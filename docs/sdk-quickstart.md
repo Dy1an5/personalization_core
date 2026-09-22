@@ -50,3 +50,44 @@ headers. It retries safe requests and idempotent single-event writes only. Serve
 errors are raised as SDK exceptions and preserve the latest request ID. Event
 payloads remain generic `EventCreate`/`EvidenceCreate` data; the SDK does not
 run adapters or duplicate Core mapping, idempotency, or scope logic.
+
+## v0.4 Context and the candidate handoff
+
+`resolve` returns the full structured bundle, so the v0.4 views are readable directly:
+
+```python
+bundle = await client.context.resolve(
+    "user-1", query="python", use_case="recommendation", include_inferred=True
+)
+for constraint in bundle.structured_constraints:
+    print(constraint.key, constraint.authority, constraint.provenance.evidence_refs)
+print(bundle.metadata.context_policy_version, bundle.truncation.reason.value)
+```
+
+`analysis_input` resolves over HTTP and then wraps the caller's own candidates
+in-process. Only the Context request crosses the wire; candidates, the model prompt
+and the model answer never reach Core:
+
+```python
+from personalization_core.public import Candidate, ContextRequest
+
+analysis = await client.context.analysis_input(
+    ContextRequest(subject=client.subject_ref("user-1"), query="python"),
+    [
+        Candidate(
+            id="item-9",
+            content="retrieved document body held by the caller",
+            source="caller-retriever",
+            source_version="3",
+            score=0.82,
+        )
+    ],
+)
+assert analysis.bundle.query_hash == bundle.query_hash
+assert analysis.candidates.candidates[0].id == "item-9"
+```
+
+Core never calls a model and never writes a model answer back. To record a conclusion,
+ingest it yourself — `client.events.ingest_event(...)` for observed behaviour or
+`client.memories.add(...)` for something the user stated — so it carries your authority
+and provenance. See [`context-llm-boundary.md`](context-llm-boundary.md).
