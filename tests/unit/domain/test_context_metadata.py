@@ -405,6 +405,8 @@ def test_context_domain_module_stays_framework_free() -> None:
     assert set(imported) <= {
         "__future__",
         "collections.abc",
+        "hashlib",
+        "json",
         "math",
         "re",
         "enum",

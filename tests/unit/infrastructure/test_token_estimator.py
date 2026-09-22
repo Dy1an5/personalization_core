@@ -96,7 +96,7 @@ def test_text_estimate_is_a_utf8_approximation_never_below_one() -> None:
     assert tool.estimate_text("a" * CHARS_PER_TOKEN) == 1
     assert tool.estimate_text("a" * (CHARS_PER_TOKEN + 1)) == 2
     assert tool.estimate_text("偏好") == max(
-        1, math.ceil(len("偏好".encode("utf-8")) / CHARS_PER_TOKEN)
+        1, math.ceil(len("偏好".encode()) / CHARS_PER_TOKEN)
     )
     assert tool.estimate_text("\U0001f600" * 4) == tool.estimate_text("\U0001f600" * 4)
     for text in ("", "x", "中文 🎉", "y" * 4_000):
@@ -122,7 +122,7 @@ def test_item_estimate_covers_field_names_values_and_evidence() -> None:
     assert with_refs > without_refs
 
     payload = {"content": "prefers Python"}
-    canonical_units = len('{"content":"prefers Python"}'.encode("utf-8"))
+    canonical_units = len(b'{"content":"prefers Python"}')
     assert tool.estimate_context_item(payload) == (
         math.ceil(canonical_units / CHARS_PER_TOKEN) + ITEM_ENVELOPE_OVERHEAD
     )

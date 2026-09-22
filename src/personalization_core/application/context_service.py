@@ -9,10 +9,15 @@ from uuid import UUID
 from pydantic import TypeAdapter
 
 from personalization_core.domain.context import (
+    CONTEXT_POLICY_VERSION,
+    ContextBuildMetadata,
     ContextBundle,
+    ContextInputSummary,
     ContextRequest,
     ContextSource,
+    ContextSourceSummary,
     MemorySearchHit,
+    context_request_digest,
 )
 from personalization_core.domain.enums import (
     MemoryAuthority,
@@ -41,6 +46,7 @@ from personalization_core.ports.repositories import (
     Page,
 )
 from personalization_core.ports.reranker import RerankCandidate, Reranker
+from personalization_core.ports.token_budget import TokenBudgetEstimator
 from personalization_core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from personalization_core.ports.vector_index import VectorDocument, VectorIndex
 
@@ -53,7 +59,7 @@ from .context_policy import (
 from .dto import PreferenceExplanation
 from .subject_service import SubjectService
 
-CONTEXT_ALGORITHM_VERSION = "context-resolver-1.0"
+CONTEXT_ALGORITHM_VERSION = "context-resolver-2.0"
 _PAGE_SIZE = 200
 _AUTHORITY_ORDER = {
     MemoryAuthority.INFERRED: 1,
@@ -74,6 +80,7 @@ class ContextService:
         reranker: Reranker | None = None,
         audit_sink: AuditSink | None = None,
         metrics: MetricsSink | None = None,
+        token_estimator: TokenBudgetEstimator | None = None,
     ) -> None:
         self._uow_factory = uow_factory
         self._clock = clock
@@ -84,6 +91,7 @@ class ContextService:
         self._reranker = reranker
         self._audit_sink = audit_sink
         self._metrics = metrics
+        self._token_estimator = token_estimator
         self._policy = ContextPolicy()
 
     async def explain_preference(
@@ -342,6 +350,62 @@ class ContextService:
                 hard_memories,
                 selected_hits,
             )
+            metadata = ContextBuildMetadata(
+                context_algorithm_version=CONTEXT_ALGORITHM_VERSION,
+                context_policy_version=CONTEXT_POLICY_VERSION,
+                as_of=as_of,
+                generated_at=built_at,
+                request_digest=context_request_digest(request, as_of),
+                token_estimator_name=(
+                    self._token_estimator.name
+                    if self._token_estimator is not None
+                    else "none"
+                ),
+                token_estimator_version=(
+                    self._token_estimator.version
+                    if self._token_estimator is not None
+                    else "none"
+                ),
+                full_text_index_version=(
+                    self._full_text_index.index_version
+                    if self._full_text_index is not None
+                    else "none"
+                ),
+                vector_index_version=(
+                    self._vector_index.index_version
+                    if self._vector_index is not None
+                    else "none"
+                ),
+                reranker_version=_version_of(self._reranker),
+                profile_id=profile.id if profile is not None else None,
+                profile_version=profile.version if profile is not None else None,
+                source_watermark=profile.source_watermark
+                if profile is not None
+                else None,
+                input_summary=ContextInputSummary(
+                    memory_count=len(memories),
+                    feature_state_count=len(states),
+                    preference_count=len(profile.preferences) if profile else 0,
+                    conflict_count=len(selection.conflicts),
+                    retrieval_candidate_count=len(candidates),
+                ),
+            )
+            source_summary = ContextSourceSummary(
+                structured=sum(
+                    1
+                    for hit in selected_hits
+                    if ContextSource.STRUCTURED in hit.sources
+                ),
+                full_text=sum(
+                    1 for hit in selected_hits if ContextSource.FULL_TEXT in hit.sources
+                ),
+                vector=sum(
+                    1 for hit in selected_hits if ContextSource.VECTOR in hit.sources
+                ),
+                reranked=sum(
+                    1 for hit in selected_hits if ContextSource.RERANKED in hit.sources
+                ),
+            )
             bundle = ContextBundle(
                 subject=request.subject,
                 query_hash=query_hash,
@@ -356,6 +420,8 @@ class ContextService:
                 inferred_preferences=list(selection.inferred_preferences),
                 structured_interests=list(selection.structured_interests),
                 structured_conflicts=list(selection.structured_conflicts),
+                metadata=metadata,
+                source_summary=source_summary,
                 evidence_ids=evidence_ids,
                 estimated_tokens=estimated_tokens,
                 truncated=truncated,
@@ -390,11 +456,24 @@ class ContextService:
                         "token_budget": request.token_budget,
                         "estimated_tokens": bundle.estimated_tokens,
                         "algorithm_version": bundle.algorithm_version,
+                        "policy_version": CONTEXT_POLICY_VERSION,
+                        "token_estimator": metadata.token_estimator_name,
+                        "token_estimator_version": metadata.token_estimator_version,
+                        "profile_version": metadata.profile_version,
+                        "request_digest": metadata.request_digest,
+                        "explicit_preference_count": len(bundle.explicit_preferences),
+                        "inferred_preference_count": len(bundle.inferred_preferences),
+                        "interest_count": len(bundle.structured_interests),
+                        "conflict_count": len(bundle.conflicts),
+                        "evidence_count": len(bundle.evidence_ids),
                         "full_text_index_version": bundle.full_text_index_version,
                         "vector_index_version": bundle.vector_index_version,
+                        "reranker_version": metadata.reranker_version,
                     },
                 )
             )
+        if self._metrics is not None:
+            self._metrics.context_build("success", bundle.truncated)
         return bundle
 
     async def _require_subject(self, uow: UnitOfWork, subject: SubjectRef) -> None:
@@ -628,6 +707,18 @@ class ContextService:
         return sum(
             ContextService._estimate_memory_tokens(memory) for memory in hard
         ) + sum(ContextService._estimate_memory_tokens(hit.memory) for hit in memories)
+
+
+def _version_of(provider: object | None) -> str:
+    """An optional port's version tag: version, index version, name, else ``none``."""
+
+    if provider is None:
+        return "none"
+    for attribute in ("version", "index_version", "model", "name"):
+        value = getattr(provider, attribute, None)
+        if isinstance(value, str) and value:
+            return value
+    return type(provider).__name__
 
 
 class _Candidate:

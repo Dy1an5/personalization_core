@@ -292,7 +292,8 @@ async def test_as_of_is_resolved_once_and_drives_memory_conflict_and_interest_cu
     )
     assert {hit.memory.id for hit in before.memories} == {UUID(int=1)}
     assert [item.id for item in before.hard_constraints] == [UUID(int=2)]
-    assert before.metadata is None
+    assert before.metadata is not None
+    assert before.metadata.as_of == NOW + timedelta(days=2)
     at_boundary = await service.resolve_context(ContextRequest(subject=REQUESTED))
     assert at_boundary.memories == []
     assert [item.id for item in at_boundary.hard_constraints] == [UUID(int=2)]

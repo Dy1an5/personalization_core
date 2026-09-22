@@ -41,8 +41,11 @@ bumping the matching version.
 | `full_text_index_version` / `vector_index_version` | from the port, else `none` | retrieval used |
 | `reranker_version` | from the port, else `none` | reranking used |
 
-`v0.3` callers keep reading `algorithm_version`; in v0.4 bundles it carries
-`context-resolver-2.0`, and `context_policy_version` is additionally recorded in metadata.
+`v0.3` callers keep reading `algorithm_version`; since Step 3.3 v0.4 bundles carry
+`context-resolver-2.0` there, and `context_policy_version` is additionally recorded in
+`metadata`. An optional port without its own version tag is recorded through
+`version`/`index_version`/`model`/`name` in that order, and as `none` when the port is not
+configured at all.
 
 ## 3. Sections and source mapping
 

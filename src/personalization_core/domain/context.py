@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import re
 from collections.abc import Sequence
@@ -72,6 +74,34 @@ ContextSelector = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=200),
 ]
+
+
+def context_request_digest(request: ContextRequest, as_of: UtcDatetime) -> str:
+    """Canonical, content-free projection of one request (contract §8).
+
+    The raw query is replaced by its hash, so a digest is safe to log and replay.
+    """
+
+    projection = {
+        "query_hash": hashlib.sha256((request.query or "").encode("utf-8")).hexdigest(),
+        "use_case": request.use_case,
+        "topic": request.topic,
+        "entity": request.entity,
+        "as_of": as_of.isoformat(),
+        "token_budget": request.token_budget,
+        "recent_limit": request.recent_limit,
+        "long_term_limit": request.long_term_limit,
+        "include_inferred": request.include_inferred,
+        "policy_version": request.policy_version,
+    }
+    canonical = json.dumps(
+        projection,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 class ContextRequest(StrictFrozenDomainModel):

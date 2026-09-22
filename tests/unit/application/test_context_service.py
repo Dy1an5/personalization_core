@@ -297,7 +297,6 @@ async def test_v04_sections_are_returned_alongside_the_legacy_views() -> None:
     assert bundle.explicit_preferences == []
     assert bundle.inferred_preferences == []
     assert bundle.structured_interests == []
-    assert bundle.metadata is None
     assert bundle.truncation is None
     assert UUID(int=555) in bundle.evidence_ids
 

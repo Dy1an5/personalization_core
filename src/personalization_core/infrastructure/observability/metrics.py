@@ -80,6 +80,12 @@ class MetricsRegistry:
             raise ValueError("processing backlog must be non-negative")
         self.set_gauge("processing_backlog", value)
 
+    def context_build(self, status: str, truncated: bool) -> None:
+        self.increment(
+            "context_builds_total",
+            labels={"status": status, "truncated": str(bool(truncated)).lower()},
+        )
+
     def job_event(self, kind: str, status: str, duration_ms: float) -> None:
         self.increment("durable_jobs_total", labels={"kind": kind, "status": status})
         self.observe_latency(

@@ -523,7 +523,6 @@ async def test_mandatory_items_survive_an_impossible_budget() -> None:
     assert bundle.truncated is True
     assert bundle.estimated_tokens > 1
     assert bundle.truncation is None
-    assert bundle.metadata is None
 
 
 @pytest.mark.asyncio

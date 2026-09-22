@@ -27,6 +27,7 @@ from .context import (
     ContextTruncation,
     ContextTruncationReason,
     MemorySearchHit,
+    context_request_digest,
 )
 from .enums import (
     FeatureStateStatus,
@@ -149,6 +150,7 @@ __all__ = [
     "TenantScopeViolationError",
     "UtcDatetime",
     "confirm_memory",
+    "context_request_digest",
     "create_explicit_memory",
     "create_inferred_memory",
     "expire_memory",

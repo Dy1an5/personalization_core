@@ -556,8 +556,8 @@ async def test_hard_constraints_survive_tiny_budget() -> None:
     assert bundle.memories == []
     assert bundle.truncated is True
     assert bundle.estimated_tokens > 1
+    # Truncation accounting still belongs to the v0.3 shape until Step 3.4.
     assert bundle.truncation is None
-    assert bundle.metadata is None
 
 
 async def test_budget_selection_is_greedy_over_the_memory_sort_order() -> None:

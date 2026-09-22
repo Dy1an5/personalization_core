@@ -47,6 +47,7 @@ from personalization_core.domain.jobs import DurableJob, ProcessingRun
 from personalization_core.domain.memory import MemoryRecord
 from personalization_core.domain.profile import ProfileDiff, ProfileSnapshot
 from personalization_core.domain.subjects import Subject
+from personalization_core.infrastructure.context import Utf8CharEstimator
 from personalization_core.infrastructure.indexes.full_text import SimpleFullTextIndex
 from personalization_core.infrastructure.jobs import (
     InferenceJobHandlers,
@@ -87,6 +88,7 @@ from personalization_core.ports.repositories import (
 )
 from personalization_core.ports.reranker import Reranker
 from personalization_core.ports.retention import RetentionHook
+from personalization_core.ports.token_budget import TokenBudgetEstimator
 from personalization_core.ports.unit_of_work import UnitOfWorkFactory
 from personalization_core.ports.vector_index import VectorIndex
 
@@ -517,12 +519,14 @@ class PersonalizationEngine:
         metrics: MetricsRegistry | None = None,
         feature_registry: FeatureExtractorRegistry | None = None,
         pipeline_config: InferencePipelineConfig | None = None,
+        token_estimator: TokenBudgetEstimator | None = None,
     ) -> PersonalizationEngine:
         active_clock = clock or SystemClock()
         job_service = JobService(active_clock, uow_factory)
         active_metrics = metrics or MetricsRegistry()
         active_token_store = purge_token_store or InMemoryPurgeTokenStore()
         active_full_text_index = full_text_index or SimpleFullTextIndex()
+        active_token_estimator = token_estimator or Utf8CharEstimator()
         active_audit_sink = audit_sink
         session_factory = getattr(uow_factory, "session_factory", None)
         if active_audit_sink is None and session_factory is not None:
@@ -568,6 +572,7 @@ class PersonalizationEngine:
             reranker=reranker,
             audit_sink=active_audit_sink,
             metrics=active_metrics,
+            token_estimator=active_token_estimator,
         )
         feature_service = FeatureService(
             uow_factory,
@@ -630,6 +635,7 @@ class PersonalizationEngine:
         *,
         feature_registry: FeatureExtractorRegistry | None = None,
         pipeline_config: InferencePipelineConfig | None = None,
+        token_estimator: TokenBudgetEstimator | None = None,
     ) -> PersonalizationEngine:
         path_text = str(path)
         if path_text not in {":memory:", ""}:
@@ -875,6 +881,7 @@ def from_components(
     metrics: MetricsRegistry | None = None,
     feature_registry: FeatureExtractorRegistry | None = None,
     pipeline_config: InferencePipelineConfig | None = None,
+    token_estimator: TokenBudgetEstimator | None = None,
 ) -> PersonalizationEngine:
     return PersonalizationEngine.from_components(
         uow_factory=uow_factory,
@@ -891,4 +898,5 @@ def from_components(
         metrics=metrics,
         feature_registry=feature_registry,
         pipeline_config=pipeline_config,
+        token_estimator=token_estimator,
     )

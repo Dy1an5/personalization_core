@@ -75,6 +75,7 @@ EXPECTED_PUBLIC_API: Final = frozenset(
         "MemoryTransitionResult",
         "PreferenceTarget",
         "confirm_memory",
+        "context_request_digest",
         "create_explicit_memory",
         "create_inferred_memory",
         "expire_memory",
