@@ -12,6 +12,11 @@ from .dto import (
 )
 from .event_service import EventService
 from .feature_service import FeatureService
+from .inference_policy import (
+    CandidatePromotionPolicy,
+    InferencePipelineConfig,
+    PluginRef,
+)
 from .input_mapping import (
     InputMappingConfig,
     InputMappingRule,
@@ -30,6 +35,7 @@ __all__ = [
     "BatchIngestionResult",
     "BatchItemResult",
     "BatchMode",
+    "CandidatePromotionPolicy",
     "ContextService",
     "EventIngestionInput",
     "EventIngestionResult",
@@ -38,6 +44,7 @@ __all__ = [
     "EventService",
     "FeatureProcessingResult",
     "FeatureService",
+    "InferencePipelineConfig",
     "InputMappingConfig",
     "InputMappingRule",
     "InputPath",
@@ -45,6 +52,7 @@ __all__ = [
     "MappingTarget",
     "map_input",
     "ProfileRefreshOptions",
+    "PluginRef",
     "ProfileService",
     "ScopeBinding",
     "ScopeSource",

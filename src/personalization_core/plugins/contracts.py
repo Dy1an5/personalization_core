@@ -13,9 +13,12 @@ from personalization_core.domain.features import (
 )
 
 
-class FeatureExtractor(Protocol):
+class VersionedPlugin(Protocol):
     name: str
     version: str
+
+
+class FeatureExtractor(VersionedPlugin, Protocol):
     supported_event_types: frozenset[str]
 
     async def extract(
@@ -26,9 +29,7 @@ class FeatureExtractor(Protocol):
         raise NotImplementedError
 
 
-class FeatureAggregator(Protocol):
-    name: str
-    version: str
+class FeatureAggregator(VersionedPlugin, Protocol):
     dimension: str
 
     def aggregate(

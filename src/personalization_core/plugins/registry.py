@@ -36,6 +36,63 @@ class FeatureExtractorRegistry:
             )
         self._aggregators[key] = aggregator
 
+    def get_extractor(self, name: str, version: str) -> FeatureExtractor:
+        name = self._validated_metadata(name, "extractor name")
+        version = self._validated_metadata(version, "extractor version")
+        extractor = self._extractors.get((name, version))
+        if extractor is not None:
+            return extractor
+        reason = (
+            "wrong_kind"
+            if any(
+                item_name == name and item_version == version
+                for item_name, item_version, _ in self._aggregators
+            )
+            else "not_found"
+        )
+        raise InvalidArgumentError(
+            f"extractor {name!r} version {version!r} is not available",
+            details={
+                "kind": "extractor",
+                "name": name,
+                "version": version,
+                "reason": reason,
+            },
+        )
+
+    def get_aggregator(
+        self, name: str, version: str, dimension: str
+    ) -> FeatureAggregator:
+        name = self._validated_metadata(name, "aggregator name")
+        version = self._validated_metadata(version, "aggregator version")
+        dimension = self._validated_metadata(dimension, "aggregator dimension")
+        matches = [
+            aggregator
+            for (
+                item_name,
+                item_version,
+                item_dimension,
+            ), aggregator in self._aggregators.items()
+            if item_name == name
+            and item_version == version
+            and item_dimension in {dimension, "*"}
+        ]
+        if len(matches) == 1:
+            return matches[0]
+        reason = "duplicate" if len(matches) > 1 else "not_found"
+        if not matches and (name, version) in self._extractors:
+            reason = "wrong_kind"
+        raise InvalidArgumentError(
+            f"aggregator {name!r} version {version!r} is not uniquely available",
+            details={
+                "kind": "aggregator",
+                "name": name,
+                "version": version,
+                "dimension": dimension,
+                "reason": reason,
+            },
+        )
+
     def extractors_for(self, event_type: str) -> tuple[FeatureExtractor, ...]:
         result = [
             extractor
