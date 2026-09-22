@@ -243,11 +243,23 @@ model-specific estimator when precision matters.
 `estimated_tokens` (the v0.3 field) remains the same integer meaning: the estimate of the
 emitted bundle, now produced by the declared estimator.
 
+### 7.3.1 Selection units
+
+`ContextPolicy.apply_budget` walks one *entry* per emitted item: the raw v0.3 item and its
+compact mirror (a `MemoryRecord` with its `ContextConstraint`, a `FeatureState` with its
+`ContextInterest`, a `PreferenceConflict` with its `ContextConflict`) are selected or dropped
+together and costed together.  An entry with no available mirror costs only its raw item.
+`ContextSelection` and `ContextBudget` are the policy's whole output; the service never
+re-implements any of these rules.
+
 ### 7.4 Evidence closure
 
 An emitted item's `provenance.evidence_refs` and the bundle-level evidence list must cover
 exactly the emitted items. Evidence belonging to an omitted item must not be presented as if
 its item was output. Omitted counts are reported instead.
+`ContextPolicy.apply_budget` therefore returns `evidence_ids` computed from the selected
+entries only, and a compact view is omitted (never fabricated) when its source has no bound
+Evidence row.
 
 ## 8. Build metadata and replay
 

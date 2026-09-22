@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import cast
 from uuid import UUID
 
 from personalization_core.domain.context import (
@@ -21,7 +22,11 @@ from personalization_core.domain.context import (
     ContextItemSource,
     ContextPreference,
     ContextProvenance,
+    ContextSection,
+    ContextSectionCounts,
     ContextSource,
+    ContextTruncation,
+    ContextTruncationReason,
     MemorySearchHit,
 )
 from personalization_core.domain.enums import (
@@ -41,6 +46,7 @@ from personalization_core.domain.profile import (
     feature_state_key,
     polarity_for_score,
 )
+from personalization_core.ports.token_budget import TokenBudgetEstimator
 
 PRODUCER_NAME = "personalization-core.context"
 _AUTHORITY_ORDER: Mapping[MemoryAuthority, int] = {
@@ -122,6 +128,40 @@ class ContextSelection:
 
 SortKey = tuple[float, float, float, float, int, int, float, str]
 
+_SELECTION_ORDER: tuple[ContextSection, ...] = (
+    ContextSection.HARD_CONSTRAINTS,
+    ContextSection.CONFLICTS,
+    ContextSection.EXPLICIT_PREFERENCES,
+    ContextSection.INFERRED_PREFERENCES,
+    ContextSection.RECENT_INTERESTS,
+    ContextSection.LONG_TERM_INTERESTS,
+    ContextSection.MEMORIES,
+)
+_MANDATORY_SECTIONS = (
+    ContextSection.HARD_CONSTRAINTS,
+    ContextSection.CONFLICTS,
+)
+_OPTIONAL_SECTIONS = tuple(
+    section for section in _SELECTION_ORDER if section not in _MANDATORY_SECTIONS
+)
+
+
+@dataclass(frozen=True, slots=True)
+class _Entry:
+    """One selectable unit: a raw v0.3 item plus its optional compact mirror."""
+
+    cost: int
+    evidence: tuple[UUID, ...]
+    raw: object
+    compact: object | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ContextBudget:
+    selection: ContextSelection
+    truncation: ContextTruncation
+    evidence_ids: tuple[UUID, ...]
+
 
 class ContextPolicy:
     """Versioned filtering, source mapping and stable ranking for one Context build."""
@@ -163,8 +203,12 @@ class ContextPolicy:
         return ContextSelection(
             hard_constraints=hard,
             structured_constraints=tuple(
-                _constraint_item(memory, request.memory_evidence.get(memory.id, ()))
-                for memory in hard
+                item
+                for item in (
+                    _constraint_item(memory, request.memory_evidence.get(memory.id, ()))
+                    for memory in hard
+                )
+                if item is not None
             ),
             explicit_preferences=self._preferences(request, by_id, explicit=True),
             inferred_preferences=self._preferences(request, by_id, explicit=False),
@@ -175,6 +219,154 @@ class ContextPolicy:
             structured_conflicts=structured_conflicts,
             memories=tuple(hit for hit in hits if hit.memory.id not in hard_ids),
         )
+
+    # --- budget ------------------------------------------------------------------
+
+    def apply_budget(
+        self,
+        selection: ContextSelection,
+        *,
+        estimator: TokenBudgetEstimator,
+        token_budget: int | None,
+    ) -> ContextBudget:
+        """Select mandatory sections first, then optional ones by rank (§7.2)."""
+
+        groups = self._entry_groups(selection, estimator)
+        mandatory = [
+            *groups[ContextSection.HARD_CONSTRAINTS],
+            *groups[ContextSection.CONFLICTS],
+        ]
+        mandatory_tokens = sum(entry.cost for entry in mandatory)
+        selected: dict[ContextSection, list[_Entry]] = {
+            section: list(entries)
+            for section, entries in groups.items()
+            if section in _MANDATORY_SECTIONS
+        }
+        omitted = dict.fromkeys(_SELECTION_ORDER, 0)
+        used = mandatory_tokens
+        optional_tokens = 0
+        over_budget = token_budget is not None and mandatory_tokens > token_budget
+        for section in _OPTIONAL_SECTIONS:
+            chosen: list[_Entry] = []
+            for entry in groups[section]:
+                if over_budget or (
+                    token_budget is not None and used + entry.cost > token_budget
+                ):
+                    omitted[section] += 1
+                    continue
+                chosen.append(entry)
+                used += entry.cost
+                optional_tokens += entry.cost
+            selected[section] = chosen
+
+        chosen_selection = _selection_from(selected)
+        any_omitted = any(omitted.values())
+        if token_budget is None:
+            reason = ContextTruncationReason.NO_BUDGET_REQUESTED
+            truncated = False
+        elif over_budget:
+            reason = ContextTruncationReason.MANDATORY_ITEMS_EXCEED_BUDGET
+            truncated = True
+        elif any_omitted:
+            reason = ContextTruncationReason.OPTIONAL_ITEMS_DROPPED
+            truncated = True
+        else:
+            reason = ContextTruncationReason.WITHIN_BUDGET
+            truncated = False
+        truncation = ContextTruncation(
+            requested_budget=token_budget,
+            estimated_tokens=mandatory_tokens + optional_tokens,
+            mandatory_tokens=mandatory_tokens,
+            optional_tokens=optional_tokens,
+            truncated=truncated,
+            reason=reason,
+            sections={
+                section: ContextSectionCounts(
+                    selected=len(selected.get(section, [])),
+                    omitted=omitted[section],
+                )
+                for section in _SELECTION_ORDER
+            },
+        )
+        evidence: set[UUID] = set()
+        for entries in selected.values():
+            for entry in entries:
+                evidence.update(entry.evidence)
+        return ContextBudget(
+            selection=chosen_selection,
+            truncation=truncation,
+            evidence_ids=tuple(sorted(evidence, key=str)),
+        )
+
+    def _entry_groups(
+        self, selection: ContextSelection, estimator: TokenBudgetEstimator
+    ) -> dict[ContextSection, list[_Entry]]:
+        constraints = {
+            item.memory_id: item for item in selection.structured_constraints
+        }
+        conflicts = {
+            (item.dimension, item.value_key): item
+            for item in selection.structured_conflicts
+        }
+        interests = {
+            (item.horizon, item.dimension, item.value_key): item
+            for item in selection.structured_interests
+        }
+
+        def entry(item: object, compact: object | None) -> _Entry:
+            cost = estimator.estimate_context_item(item)
+            evidence = _evidence_of(item)
+            if compact is not None:
+                cost += estimator.estimate_context_item(compact)
+                evidence = evidence or _evidence_of(compact)
+            return _Entry(cost=cost, evidence=evidence, raw=item, compact=compact)
+
+        return {
+            ContextSection.HARD_CONSTRAINTS: [
+                entry(
+                    memory,
+                    constraints.get(memory.id),
+                )
+                for memory in selection.hard_constraints
+            ],
+            ContextSection.CONFLICTS: [
+                entry(conflict, conflicts.get((conflict.dimension, conflict.value_key)))
+                for conflict in selection.conflicts
+            ],
+            ContextSection.EXPLICIT_PREFERENCES: [
+                entry(item, None) for item in selection.explicit_preferences
+            ],
+            ContextSection.INFERRED_PREFERENCES: [
+                entry(item, None) for item in selection.inferred_preferences
+            ],
+            ContextSection.RECENT_INTERESTS: [
+                entry(
+                    state,
+                    interests.get(
+                        (
+                            ContextInterestHorizon.RECENT,
+                            state.dimension,
+                            state.value_key,
+                        )
+                    ),
+                )
+                for state in selection.recent_interests
+            ],
+            ContextSection.LONG_TERM_INTERESTS: [
+                entry(
+                    state,
+                    interests.get(
+                        (
+                            ContextInterestHorizon.LONG_TERM,
+                            state.dimension,
+                            state.value_key,
+                        )
+                    ),
+                )
+                for state in selection.long_term_interests
+            ],
+            ContextSection.MEMORIES: [entry(hit, None) for hit in selection.memories],
+        }
 
     # --- filtering ---------------------------------------------------------------
 
@@ -468,6 +660,82 @@ class ContextPolicy:
         return tuple(recent), tuple(long_term)
 
 
+def _evidence_uuid(reference: object) -> UUID:
+    if isinstance(reference, UUID):
+        return reference
+    return UUID(str(reference).split(":", 1)[1])
+
+
+def _evidence_of(item: object) -> tuple[UUID, ...]:
+    """Every evidence id an emitted item can honestly account for."""
+
+    found: set[UUID] = set()
+    provenance = getattr(item, "provenance", None)
+    if isinstance(provenance, ContextProvenance):
+        found.update(
+            _evidence_uuid(reference) for reference in provenance.evidence_refs
+        )
+    for attribute in ("evidence_refs", "evidence_ids"):
+        for reference in getattr(item, attribute, ()) or ():
+            found.add(_evidence_uuid(reference))
+    return tuple(sorted(found, key=str))
+
+
+def _selection_from(
+    chosen: Mapping[ContextSection, Sequence[_Entry]],
+) -> ContextSelection:
+    def raws(section: ContextSection) -> tuple[object, ...]:
+        return tuple(entry.raw for entry in chosen.get(section, ()))
+
+    def compacts(section: ContextSection) -> tuple[object, ...]:
+        return tuple(
+            entry.compact
+            for entry in chosen.get(section, ())
+            if entry.compact is not None
+        )
+
+    interests = tuple(
+        entry.compact
+        for section in (
+            ContextSection.RECENT_INTERESTS,
+            ContextSection.LONG_TERM_INTERESTS,
+        )
+        for entry in chosen.get(section, ())
+        if entry.compact is not None
+    )
+    return ContextSelection(
+        hard_constraints=cast(
+            "tuple[MemoryRecord, ...]", raws(ContextSection.HARD_CONSTRAINTS)
+        ),
+        structured_constraints=cast(
+            "tuple[ContextConstraint, ...]",
+            compacts(ContextSection.HARD_CONSTRAINTS),
+        ),
+        explicit_preferences=cast(
+            "tuple[ContextPreference, ...]",
+            raws(ContextSection.EXPLICIT_PREFERENCES),
+        ),
+        inferred_preferences=cast(
+            "tuple[ContextPreference, ...]",
+            raws(ContextSection.INFERRED_PREFERENCES),
+        ),
+        recent_interests=cast(
+            "tuple[FeatureState, ...]", raws(ContextSection.RECENT_INTERESTS)
+        ),
+        long_term_interests=cast(
+            "tuple[FeatureState, ...]", raws(ContextSection.LONG_TERM_INTERESTS)
+        ),
+        structured_interests=cast("tuple[ContextInterest, ...]", interests),
+        conflicts=cast(
+            "tuple[PreferenceConflict, ...]", raws(ContextSection.CONFLICTS)
+        ),
+        structured_conflicts=cast(
+            "tuple[ContextConflict, ...]", compacts(ContextSection.CONFLICTS)
+        ),
+        memories=cast("tuple[MemorySearchHit, ...]", raws(ContextSection.MEMORIES)),
+    )
+
+
 def _is_hard_constraint(memory: MemoryRecord) -> bool:
     return (
         memory.kind in _CONSTRAINT_KINDS and memory.authority in _CONSTRAINT_AUTHORITIES
@@ -506,7 +774,11 @@ def _producer(
 
 def _constraint_item(
     memory: MemoryRecord, evidence_ids: Sequence[UUID]
-) -> ContextConstraint:
+) -> ContextConstraint | None:
+    if not evidence_ids:
+        # Without a bound Evidence row there is no honest evidence reference to
+        # publish, so the compact view is omitted and the raw Memory still stands.
+        return None
     producer_name, producer_version = _producer(memory)
     return ContextConstraint(
         memory_id=memory.id,
@@ -522,8 +794,7 @@ def _constraint_item(
         confidence=memory.confidence,
         provenance=ContextProvenance(
             source=ContextItemSource.CONSTRAINT,
-            evidence_refs=[f"evidence:{reference}" for reference in evidence_ids]
-            or [f"evidence:{memory.id}"],
+            evidence_refs=[f"evidence:{reference}" for reference in evidence_ids],
             valid_from=memory.valid_from,
             valid_until=memory.valid_until,
             algorithm_version=producer_version or CONTEXT_POLICY_VERSION,

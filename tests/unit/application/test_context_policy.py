@@ -361,7 +361,7 @@ def test_retrieval_scores_and_sources_drive_memory_ordering() -> None:
                 UUID(int=2): RetrievalSignal(
                     score=0.9,
                     sources=frozenset({ContextSource.FULL_TEXT}),
-                    matched_terms=frozenset({"python", "python"}),
+                    matched_terms=frozenset({"python"}),
                 ),
                 UUID(int=3): RetrievalSignal(
                     score=0.4,
