@@ -316,6 +316,22 @@ class SQLAlchemyDurableJobQueue(DurableJobQueue):
             subject_pk, current, next_job, lease_owner, lease_token
         )
 
+    async def dead_letter(
+        self,
+        subject: SubjectRef,
+        job_id: UUID,
+        lease_owner: str,
+        lease_token: UUID,
+        error_code: str,
+        *,
+        now: UtcDatetime,
+    ) -> DurableJob:
+        current, subject_pk = await self._scoped_job(subject, job_id)
+        next_job = current.dead_letter(lease_owner, lease_token, now, error_code)
+        return await self._persist_lease_transition(
+            subject_pk, current, next_job, lease_owner, lease_token
+        )
+
     async def get(self, subject: SubjectRef, job_id: UUID) -> DurableJob | None:
         subject_pk = await _subject_pk(self.session, subject)
         if subject_pk is None:

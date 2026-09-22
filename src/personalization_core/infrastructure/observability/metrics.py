@@ -80,6 +80,12 @@ class MetricsRegistry:
             raise ValueError("processing backlog must be non-negative")
         self.set_gauge("processing_backlog", value)
 
+    def job_event(self, kind: str, status: str, duration_ms: float) -> None:
+        self.increment("durable_jobs_total", labels={"kind": kind, "status": status})
+        self.observe_latency(
+            "durable_job_duration_ms", duration_ms, labels={"kind": kind}
+        )
+
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
             counters = {
