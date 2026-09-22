@@ -22,6 +22,14 @@ class CandidatePromotionPolicy(StrictFrozenDomainModel):
     min_consistency: SignalFactor = 0.6
 
 
+def promotion_policy_for(
+    pipeline: InferencePipelineConfig | None,
+) -> CandidatePromotionPolicy:
+    """Return the policy bound to a pipeline, or the compatibility default."""
+
+    return CandidatePromotionPolicy() if pipeline is None else pipeline.promotion
+
+
 def _default_aggregators() -> tuple[PluginRef, ...]:
     return (
         PluginRef(name="frequency", version="2.0"),

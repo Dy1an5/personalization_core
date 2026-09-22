@@ -13,6 +13,13 @@ from .dto import (
     ProfileRefreshOptions,
 )
 from .event_service import EventService
+from .feature_governance import (
+    FeatureGovernanceDecision,
+    GovernanceReason,
+    apply_feature_governance,
+    evaluate_feature_state,
+    govern_feature_state,
+)
 from .feature_service import FeatureService
 from .inference_policy import (
     CandidatePromotionPolicy,
@@ -47,6 +54,7 @@ __all__ = [
     "EventService",
     "FeatureProcessingResult",
     "FeatureProcessingOptions",
+    "FeatureGovernanceDecision",
     "FeatureService",
     "FeatureRebuildResult",
     "FeatureRebuildService",
@@ -61,6 +69,10 @@ __all__ = [
     "PluginRef",
     "ProfileService",
     "RebuildService",
+    "GovernanceReason",
+    "apply_feature_governance",
+    "evaluate_feature_state",
+    "govern_feature_state",
     "ScopeBinding",
     "ScopeSource",
     "SubjectScopeMapping",

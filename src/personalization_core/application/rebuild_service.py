@@ -4,7 +4,11 @@ from datetime import datetime
 
 from personalization_core.application.dto import FeatureRebuildResult
 from personalization_core.application.feature_service import FeatureService
-from personalization_core.application.inference_policy import InferencePipelineConfig
+from personalization_core.application.inference_policy import (
+    CandidatePromotionPolicy,
+    InferencePipelineConfig,
+    promotion_policy_for,
+)
 from personalization_core.domain.identifiers import SubjectRef
 
 
@@ -28,6 +32,12 @@ class FeatureRebuildService:
             as_of=as_of,
             dimension=dimension,
         )
+
+    @staticmethod
+    def promotion_policy(
+        pipeline: InferencePipelineConfig | None,
+    ) -> CandidatePromotionPolicy:
+        return promotion_policy_for(pipeline)
 
 
 RebuildService = FeatureRebuildService

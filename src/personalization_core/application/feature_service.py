@@ -9,7 +9,11 @@ from uuid import UUID, uuid4
 
 from pydantic import ValidationError
 
-from personalization_core.application.inference_policy import InferencePipelineConfig
+from personalization_core.application.feature_governance import govern_feature_state
+from personalization_core.application.inference_policy import (
+    InferencePipelineConfig,
+    promotion_policy_for,
+)
 from personalization_core.domain.entities import Entity
 from personalization_core.domain.enums import FeatureStateStatus
 from personalization_core.domain.errors import (
@@ -613,7 +617,13 @@ class FeatureService:
                     updated_at=updated_at,
                     **state_draft.model_dump(exclude_none=True),
                 )
-                states.append(state)
+                states.append(
+                    govern_feature_state(
+                        state,
+                        promotion_policy_for(pipeline),
+                        as_of=as_of,
+                    )
+                )
         return states
 
     @staticmethod
