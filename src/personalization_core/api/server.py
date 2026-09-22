@@ -17,8 +17,17 @@ def create_server_app():
     tenant_id = os.environ.get("API_TENANT_ID", "local-development")
     metrics = MetricsRegistry()
     engine = PersonalizationEngine.from_postgres(database_url, metrics=metrics)
+
+    def enabled(name: str) -> bool:
+        return os.environ.get(name, "0").lower() in {"1", "true", "yes"}
+
     return create_app(
         engine=engine,
         authenticator=TokenAuthenticator({api_key: tenant_id}),
         metrics=metrics,
+        job_worker_enabled=enabled("RUN_JOB_WORKER"),
+        job_worker_limit=int(os.environ.get("JOB_WORKER_BATCH_SIZE", "1")),
+        job_worker_poll_interval=float(
+            os.environ.get("JOB_WORKER_POLL_INTERVAL", "1.0")
+        ),
     )

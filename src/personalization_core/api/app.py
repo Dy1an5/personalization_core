@@ -109,16 +109,26 @@ def create_app(
     initialize_engine: bool = True,
     shutdown_timeout: float = 10.0,
     metrics: MetricsRegistry | None = None,
+    job_worker_enabled: bool = False,
+    job_worker_limit: int = 1,
+    job_worker_poll_interval: float | None = None,
 ) -> FastAPI:
-    active_metrics = metrics or MetricsRegistry()
+    active_metrics = metrics or engine.metrics
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         if initialize_engine:
             await engine.initialize()
+        if job_worker_enabled:
+            await engine.start_job_worker(
+                limit=job_worker_limit,
+                poll_interval=job_worker_poll_interval,
+            )
         try:
             yield
         finally:
+            if job_worker_enabled:
+                await engine.stop_job_worker(timeout=shutdown_timeout)
             if initialize_engine:
                 await asyncio.wait_for(engine.close(), timeout=shutdown_timeout)
 

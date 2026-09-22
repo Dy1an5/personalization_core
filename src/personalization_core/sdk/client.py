@@ -360,6 +360,11 @@ class PersonalizationClient:
     def initialize(self) -> None:
         self._run(self.engine.initialize)
 
+    def run_pending_jobs(self, limit: int = 1):
+        """Drain a bounded batch of Embedded durable inference jobs."""
+
+        return self._run(lambda: self.engine.run_pending_jobs(limit))
+
     def close(self) -> None:
         self._run(self.engine.close)
 

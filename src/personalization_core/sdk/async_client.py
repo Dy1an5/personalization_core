@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 # pyright: reportPrivateUsage=false
+import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, TypeVar
-from uuid import UUID
+from typing import Any, TypeVar, cast
+from uuid import UUID, uuid4
 
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -29,6 +30,9 @@ from personalization_core.application.dto import (
 from personalization_core.application.event_service import EventService
 from personalization_core.application.feature_service import FeatureService
 from personalization_core.application.job_service import JobService
+from personalization_core.application.memory_consolidation_service import (
+    MemoryConsolidationService,
+)
 from personalization_core.application.memory_service import MemoryService
 from personalization_core.application.profile_service import ProfileService
 from personalization_core.application.subject_service import SubjectService
@@ -41,6 +45,11 @@ from personalization_core.domain.memory import MemoryRecord
 from personalization_core.domain.profile import ProfileDiff, ProfileSnapshot
 from personalization_core.domain.subjects import Subject
 from personalization_core.infrastructure.indexes.full_text import SimpleFullTextIndex
+from personalization_core.infrastructure.jobs import (
+    InferenceJobHandlers,
+    JobExecutionResult,
+    JobWorker,
+)
 from personalization_core.infrastructure.observability.metrics import MetricsRegistry
 from personalization_core.infrastructure.persistence.database import (
     DatabaseSettings,
@@ -415,6 +424,8 @@ class PersonalizationEngine:
         engine: AsyncEngine | None = None,
         owns_engine: bool = False,
         schema_initializer: _SchemaInitializer | None = None,
+        job_worker: JobWorker | None = None,
+        metrics: MetricsRegistry | None = None,
     ) -> None:
         self._uow_factory = uow_factory
         self._clock = clock
@@ -422,6 +433,9 @@ class PersonalizationEngine:
         self._engine = engine
         self._owns_engine = owns_engine
         self._schema_initializer = schema_initializer
+        self._job_worker = job_worker
+        self._job_worker_task: asyncio.Task[None] | None = None
+        self._metrics = metrics or MetricsRegistry()
         self._initialized = False
         self._closed = False
         self.events = EventOperations(self, event_service)
@@ -460,6 +474,7 @@ class PersonalizationEngine:
     ) -> PersonalizationEngine:
         active_clock = clock or SystemClock()
         job_service = JobService(active_clock, uow_factory)
+        active_metrics = metrics or MetricsRegistry()
         active_token_store = purge_token_store or InMemoryPurgeTokenStore()
         active_full_text_index = full_text_index or SimpleFullTextIndex()
         active_audit_sink = audit_sink
@@ -506,15 +521,29 @@ class PersonalizationEngine:
             embedder=embedder,
             reranker=reranker,
             audit_sink=active_audit_sink,
-            metrics=metrics,
+            metrics=active_metrics,
         )
         feature_service = FeatureService(
             uow_factory,
             active_clock,
             subject_service,
             feature_registry or FeatureExtractorRegistry.with_builtins(),
-            metrics=metrics,
+            metrics=active_metrics,
             job_service=job_service,
+        )
+        memory_consolidation_service = MemoryConsolidationService(
+            uow_factory, active_clock, subject_service
+        )
+        job_handlers = InferenceJobHandlers(
+            feature_service=feature_service,
+            profile_service=profile_service,
+            memory_consolidation_service=memory_consolidation_service,
+        )
+        job_worker = JobWorker(
+            uow_factory,
+            active_clock,
+            job_handlers.handlers,
+            metrics=active_metrics,
         )
         return cls(
             uow_factory=uow_factory,
@@ -526,6 +555,8 @@ class PersonalizationEngine:
             context_service=context_service,
             feature_service=feature_service,
             engine=engine,
+            job_worker=job_worker,
+            metrics=active_metrics,
         )
 
     @classmethod
@@ -654,9 +685,73 @@ class PersonalizationEngine:
     async def close(self) -> None:
         if self._closed:
             return
+        await self.stop_job_worker(timeout=5.0)
         self._closed = True
         if self._owns_engine and self._engine is not None:
             await self._engine.dispose()
+
+    async def run_pending_jobs(
+        self, limit: int = 1, *, worker_id: str | None = None
+    ) -> JobExecutionResult:
+        self._ensure_open()
+        if self._job_worker is None:
+            raise RuntimeError("job worker is not configured")
+        result = await self._job_worker.run_once(
+            worker_id or f"embedded-{uuid4()}", limit
+        )
+        await self.refresh_job_metrics()
+        return result
+
+    async def start_job_worker(
+        self,
+        *,
+        worker_id: str | None = None,
+        limit: int = 1,
+        poll_interval: float | None = None,
+    ) -> None:
+        self._ensure_open()
+        if self._job_worker is None:
+            raise RuntimeError("job worker is not configured")
+        if self._job_worker_task is not None and not self._job_worker_task.done():
+            return
+        self._job_worker_task = asyncio.create_task(
+            self._job_worker.run_forever(
+                worker_id or f"server-{uuid4()}",
+                limit=limit,
+                poll_interval=poll_interval,
+            )
+        )
+        await asyncio.sleep(0)
+
+    async def stop_job_worker(self, *, timeout: float = 5.0) -> None:
+        task = self._job_worker_task
+        if task is None:
+            return
+        if self._job_worker is not None:
+            self._job_worker.stop()
+        try:
+            await asyncio.wait_for(asyncio.shield(task), timeout=timeout)
+        except TimeoutError:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+        finally:
+            self._job_worker_task = None
+
+    async def refresh_job_metrics(self) -> None:
+        async with self._uow_factory() as uow:
+            queue_metrics = getattr(uow.job_queue, "queue_metrics", None)
+            if not callable(queue_metrics):
+                await uow.commit()
+                return
+            values = await cast(
+                Awaitable[dict[str, float]], queue_metrics(now=self._clock.now())
+            )
+            await uow.commit()
+        self._metrics.set_job_queue_metrics(**values)
+
+    @property
+    def metrics(self) -> MetricsRegistry:
+        return self._metrics
 
     async def __aenter__(self) -> PersonalizationEngine:
         await self.initialize()

@@ -82,7 +82,18 @@ class JobWorker:
             )
         return result
 
-    async def run_forever(self, worker_id: str, *, limit: int = 1) -> None:
+    async def run_forever(
+        self,
+        worker_id: str,
+        *,
+        limit: int = 1,
+        poll_interval: float | None = None,
+    ) -> None:
+        effective_poll_interval = (
+            self._poll_interval if poll_interval is None else poll_interval
+        )
+        if effective_poll_interval <= 0:
+            raise ValueError("poll_interval must be positive")
         self._stop_event.clear()
         while not self._stop_event.is_set():
             result = await self.run_once(worker_id, limit)
@@ -90,7 +101,7 @@ class JobWorker:
                 continue
             try:
                 await asyncio.wait_for(
-                    self._stop_event.wait(), timeout=self._poll_interval
+                    self._stop_event.wait(), timeout=effective_poll_interval
                 )
             except TimeoutError:
                 continue

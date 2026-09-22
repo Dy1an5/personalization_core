@@ -86,6 +86,27 @@ class MetricsRegistry:
             "durable_job_duration_ms", duration_ms, labels={"kind": kind}
         )
 
+    def set_job_queue_metrics(
+        self,
+        *,
+        ready: float,
+        running: float,
+        retry_scheduled: float,
+        dead_letter: float,
+        oldest_ready_age_seconds: float,
+    ) -> None:
+        values = {
+            "durable_jobs_ready": ready,
+            "durable_jobs_running": running,
+            "durable_jobs_retry_scheduled": retry_scheduled,
+            "durable_jobs_dead_letter": dead_letter,
+            "durable_jobs_oldest_ready_age_seconds": oldest_ready_age_seconds,
+        }
+        for name, value in values.items():
+            if value < 0:
+                raise ValueError("job queue metrics must be non-negative")
+            self.set_gauge(name, value)
+
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
             counters = {

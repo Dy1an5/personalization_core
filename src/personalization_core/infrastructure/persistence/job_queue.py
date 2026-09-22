@@ -4,7 +4,7 @@ from datetime import timedelta
 from typing import Any, cast
 from uuid import UUID
 
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -331,6 +331,35 @@ class SQLAlchemyDurableJobQueue(DurableJobQueue):
         return await self._persist_lease_transition(
             subject_pk, current, next_job, lease_owner, lease_token
         )
+
+    async def queue_metrics(self, *, now: UtcDatetime) -> dict[str, float]:
+        result = await self.session.execute(
+            select(DurableJobRow.status, func.count(DurableJobRow.id)).group_by(
+                DurableJobRow.status
+            )
+        )
+        counts: dict[str, int] = {status: int(count) for status, count in result.all()}
+        oldest_ready = await self.session.scalar(
+            select(func.min(DurableJobRow.available_at)).where(
+                DurableJobRow.status.in_(
+                    [JobStatus.PENDING.value, JobStatus.RETRY_SCHEDULED.value]
+                ),
+                DurableJobRow.available_at <= now,
+            )
+        )
+        oldest_age = 0.0
+        if oldest_ready is not None:
+            oldest_age = max((now - oldest_ready).total_seconds(), 0.0)
+        return {
+            "ready": float(
+                counts.get(JobStatus.PENDING.value, 0)
+                + counts.get(JobStatus.RETRY_SCHEDULED.value, 0)
+            ),
+            "running": float(counts.get(JobStatus.RUNNING.value, 0)),
+            "retry_scheduled": float(counts.get(JobStatus.RETRY_SCHEDULED.value, 0)),
+            "dead_letter": float(counts.get(JobStatus.DEAD_LETTER.value, 0)),
+            "oldest_ready_age_seconds": oldest_age,
+        }
 
     async def get(self, subject: SubjectRef, job_id: UUID) -> DurableJob | None:
         subject_pk = await _subject_pk(self.session, subject)
