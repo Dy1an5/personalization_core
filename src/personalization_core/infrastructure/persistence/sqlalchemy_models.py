@@ -394,6 +394,44 @@ class ProcessingRunRow(Base):
     error_code: Mapped[str | None] = mapped_column(String(100))
 
 
+class DurableJobRow(Base):
+    __tablename__ = "durable_jobs"
+    __table_args__ = (
+        UniqueConstraint(
+            "subject_pk",
+            "kind",
+            "pipeline_name",
+            "pipeline_version",
+            "payload_digest",
+            name="uq_durable_jobs_dedupe",
+        ),
+        ForeignKeyConstraint(["subject_pk"], ["subjects.id"], ondelete="CASCADE"),
+        CheckConstraint("attempts >= 0", name="ck_durable_jobs_attempts"),
+        CheckConstraint("max_attempts >= 1", name="ck_durable_jobs_max_attempts"),
+        CheckConstraint(
+            "attempts <= max_attempts", name="ck_durable_jobs_attempts_limit"
+        ),
+    )
+    id: Mapped[UUID] = mapped_column(UUIDType(), primary_key=True)
+    subject_pk: Mapped[UUID] = mapped_column(UUIDType(), nullable=False)
+    kind: Mapped[str] = mapped_column(String(100), nullable=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONType(), nullable=False)
+    payload_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    pipeline_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    pipeline_version: Mapped[str] = mapped_column(String(100), nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer(), nullable=False)
+    max_attempts: Mapped[int] = mapped_column(Integer(), nullable=False)
+    available_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    lease_owner: Mapped[str | None] = mapped_column(String(200))
+    lease_token: Mapped[UUID | None] = mapped_column(UUIDType())
+    lease_expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    last_error_code: Mapped[str | None] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+
 class AuditLogRow(Base):
     __tablename__ = "audit_log"
     __table_args__ = (
@@ -480,4 +518,16 @@ Index(
     "ix_runs_subject_started",
     ProcessingRunRow.subject_pk,
     ProcessingRunRow.started_at.desc(),
+)
+Index(
+    "ix_durable_jobs_ready",
+    DurableJobRow.status,
+    DurableJobRow.available_at,
+    DurableJobRow.lease_expires_at,
+    DurableJobRow.created_at,
+)
+Index(
+    "ix_durable_jobs_subject_created",
+    DurableJobRow.subject_pk,
+    DurableJobRow.created_at.desc(),
 )

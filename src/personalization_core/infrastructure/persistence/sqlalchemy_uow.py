@@ -7,6 +7,7 @@ from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from personalization_core.domain.identifiers import SubjectRef
+from personalization_core.ports.job_queue import DurableJobQueue
 from personalization_core.ports.repositories import (
     EntityRepository,
     EventRepository,
@@ -20,6 +21,7 @@ from personalization_core.ports.repositories import (
 )
 from personalization_core.ports.unit_of_work import UnitOfWork
 
+from .job_queue import SQLAlchemyDurableJobQueue
 from .repositories import (
     SQLAlchemyEntityRepository,
     SQLAlchemyEventRepository,
@@ -33,6 +35,7 @@ from .repositories import (
 )
 from .sqlalchemy_models import (
     AuditLogRow,
+    DurableJobRow,
     EntityRow,
     EventRow,
     EvidenceRow,
@@ -114,6 +117,12 @@ class SQLAlchemyUnitOfWork(UnitOfWork):
             raise RuntimeError("unit of work is not active")
         return cast(ProcessingRunRepository, self._repositories["processing_runs"])
 
+    @property
+    def job_queue(self):
+        if self._session is None:
+            raise RuntimeError("unit of work is not active")
+        return cast(DurableJobQueue, self._repositories["job_queue"])
+
     async def __aenter__(self) -> SQLAlchemyUnitOfWork:
         if self._session is not None:
             raise RuntimeError("unit of work is already active")
@@ -131,6 +140,7 @@ class SQLAlchemyUnitOfWork(UnitOfWork):
             "features": SQLAlchemyFeatureRepository(self._session),
             "profiles": SQLAlchemyProfileRepository(self._session),
             "processing_runs": SQLAlchemyProcessingRunRepository(self._session),
+            "job_queue": SQLAlchemyDurableJobQueue(self._session),
         }
         return self
 
@@ -210,6 +220,9 @@ class SQLAlchemyUnitOfWork(UnitOfWork):
         )
         await session.execute(
             delete(ProcessingRunRow).where(ProcessingRunRow.subject_pk == subject_pk)
+        )
+        await session.execute(
+            delete(DurableJobRow).where(DurableJobRow.subject_pk == subject_pk)
         )
         await session.execute(
             delete(FeatureStateRow).where(FeatureStateRow.subject_pk == subject_pk)
