@@ -90,6 +90,8 @@ def feature_state(
     status: FeatureStateStatus = FeatureStateStatus.ESTABLISHED,
     confidence: float = 0.8,
     evidence_ids: list[UUID] | None = None,
+    valid_from: datetime | None = None,
+    valid_until: datetime | None = None,
 ) -> FeatureState:
     return FeatureState(
         subject=SUBJECT,
@@ -109,8 +111,8 @@ def feature_state(
         ),
         status=status,
         as_of=NOW,
-        valid_from=NOW - timedelta(days=1),
-        valid_until=None,
+        valid_from=NOW - timedelta(days=1) if valid_from is None else valid_from,
+        valid_until=valid_until,
         pipeline_name="test",
         pipeline_version="1.0",
         positive_evidence_count=1 if long_term_score >= 0 else 0,

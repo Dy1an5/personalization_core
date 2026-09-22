@@ -160,6 +160,9 @@ class ContextService:
         )
         query = request.query or ""
         query_hash = hashlib.sha256(query.encode("utf-8")).hexdigest()
+        # as_of and the build timestamp are each resolved exactly once so that every
+        # section, the Bundle and the audit record agree on one point in time.
+        built_at = self._clock.now()
 
         async with self._uow_factory() as uow:
             await self._require_subject(uow, request.subject)
@@ -342,7 +345,7 @@ class ContextService:
             bundle = ContextBundle(
                 subject=request.subject,
                 query_hash=query_hash,
-                generated_at=self._clock.now(),
+                generated_at=built_at,
                 hard_constraints=list(hard_memories),
                 memories=list(selected_hits),
                 recent_interests=list(selection.recent_interests),
@@ -375,7 +378,7 @@ class ContextService:
                 AuditEvent(
                     subject=request.subject,
                     action="context.resolve",
-                    occurred_at=self._clock.now(),
+                    occurred_at=built_at,
                     metadata={
                         "query_hash": query_hash,
                         "query_length": len(query),

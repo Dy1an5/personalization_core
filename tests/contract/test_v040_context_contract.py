@@ -280,7 +280,7 @@ def test_candidate_handoff_boundary_is_structured_and_closed() -> None:
         "source",
         "source_version",
     }
-    assert V03_BUNDLE_KEYS <= set(payload["bundle"])
+    assert set(payload["bundle"]) >= V03_BUNDLE_KEYS
     assert ContextAnalysisInput.model_validate_json(
         handoff.model_dump_json()
     ) == ContextAnalysisInput.model_validate(handoff.model_dump())
@@ -295,7 +295,7 @@ def test_v03_request_and_bundle_keys_survive_the_step_13_extension() -> None:
         query_hash="0" * 64,
         generated_at=NOW,
     )
-    assert V03_BUNDLE_KEYS <= set(bundle.model_dump(mode="json"))
+    assert set(bundle.model_dump(mode="json")) >= V03_BUNDLE_KEYS
     assert set(bundle.model_dump(mode="json")) - V03_BUNDLE_KEYS == {
         "structured_constraints",
         "explicit_preferences",

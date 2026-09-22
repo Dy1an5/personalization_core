@@ -146,6 +146,19 @@ string enums. JSON field names are lower-case snake_case; timestamps are RFC 333
   source row is missing, non-effective, out of scope or filtered by authority is dropped
   without revealing its existence.
 
+Two deliberate boundaries of that rule:
+
+- Selectors gate **Memories**, and therefore the memory-backed Profile sections (an
+  explicit preference survives only while all of its supporting Memories stay visible, and
+  the same holds for each side of a conflict). Behaviour-only preferences and interests have
+  no Memory support to gate, so a selector never hides them.
+- Core does not match a selector against a preference `dimension`/`value_key`. Interpreting
+  `topic="python"` as "the coordinate `topic/python`" would smuggle platform semantics into
+  Core; only the Memory scope machinery decides visibility.
+- `ContextPolicyInput` carries no subject at all: a caller can only narrow what it already
+  scoped, never widen it. One build resolves `as_of` and its `generated_at` exactly once, and
+  the audit record reuses that same timestamp.
+
 ## 6. Ranking
 
 Section order (earlier = higher priority, and the first two are mandatory):
