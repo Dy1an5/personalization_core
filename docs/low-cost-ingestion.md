@@ -173,6 +173,13 @@ list. The schema accepts no expressions, function calls, scripts, network
 requests, or derived Feature/Profile/Context fields. Step 2.3 will execute this
 configuration without changing these boundaries.
 
+The Step 2.3 executor reads only mappings and returns `EventIngestionInput`. An
+Entity mapping can produce the scoped `EventCreate.entity` reference when its
+`entity_type` and `external_id` are supplied; Entity attributes/content/schema
+remain a separate `upsert_entity` operation because the existing ingestion DTO
+does not perform Entity persistence. The mapper reports that boundary as a
+structured error instead of writing data itself.
+
 This Step does not change runtime code, database models, migrations, Feature
 processing, Profile resolution, or Context algorithms.
 

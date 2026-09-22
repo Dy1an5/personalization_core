@@ -35,3 +35,21 @@ def test_mapping_models_are_frozen_and_serializable() -> None:
     assert InputMappingRule.model_config.get("frozen") is True
     assert InputMappingConfig.model_config.get("strict") is True
     assert "eval" not in inspect.getsource(InputMappingRule).lower()
+
+
+def test_json_serialization_round_trips_explicit_enum_and_tuple_values() -> None:
+    config = InputMappingConfig.model_validate(
+        {
+            "name": "fixture",
+            "version": "1",
+            "scope": {
+                "tenant_id": {"source": "caller"},
+                "namespace": {"source": "fixed", "value": "default"},
+                "subject_id": {"source": "payload", "path": "user.id"},
+            },
+            "fields": [{"target": "event.source", "constant": "fixture"}],
+        }
+    )
+
+    restored = InputMappingConfig.model_validate(config.model_dump(mode="json"))
+    assert restored == config

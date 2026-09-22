@@ -53,6 +53,11 @@ configure it as caller-owned or fixed. Mapping configuration cannot express
 scripts, function calls, network requests, Feature/Profile/Context output, or
 any persistence operation.
 
+`map_input(subject, payload, config)` is the pure executor. It returns a
+validated `EventIngestionInput` and never opens a repository or writes an
+Entity. Entity type/external-id mappings become the Event's scoped reference;
+full Entity content must be upserted separately through the existing service.
+
 ## Feature extractor
 
 Implement the frozen protocol:

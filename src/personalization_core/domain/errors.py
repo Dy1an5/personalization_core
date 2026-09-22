@@ -3,6 +3,8 @@ from typing import ClassVar
 
 from .types import JsonValue
 
+INPUT_MAPPING_ERROR_CODE = "INPUT_MAPPING_ERROR"
+
 
 class ErrorCode(StrEnum):
     INVALID_ARGUMENT = "INVALID_ARGUMENT"
@@ -41,6 +43,29 @@ class InvalidArgumentError(DomainError):
     """The input cannot be accepted by the current application contract."""
 
     code = ErrorCode.INVALID_ARGUMENT
+
+
+def build_input_mapping_error(
+    *,
+    config_name: str,
+    config_version: str,
+    target: str,
+    path: str,
+    reason: str,
+) -> InvalidArgumentError:
+    """Build a safe, locatable mapping error without retaining input payloads."""
+
+    return InvalidArgumentError(
+        f"input mapping failed for {target}",
+        details={
+            "mapping_code": INPUT_MAPPING_ERROR_CODE,
+            "config_name": config_name,
+            "config_version": config_version,
+            "target": target,
+            "path": path,
+            "reason": reason,
+        },
+    )
 
 
 class SubjectNotFoundError(DomainError):

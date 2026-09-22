@@ -21,6 +21,7 @@ from .input_mapping import (
     ScopeBinding,
     ScopeSource,
     SubjectScopeMapping,
+    map_input,
 )
 from .profile_service import ProfileService
 from .subject_service import SubjectService
@@ -42,6 +43,7 @@ __all__ = [
     "InputPath",
     "InputValueType",
     "MappingTarget",
+    "map_input",
     "ProfileRefreshOptions",
     "ProfileService",
     "ScopeBinding",
