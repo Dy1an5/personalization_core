@@ -37,6 +37,7 @@ from .repositories import (
 from .reranker import RerankCandidate, Reranker, RerankResult
 from .retention import NoopRetentionHook, RetentionHook
 from .semantic_enricher import SemanticAttribute, SemanticEnricher
+from .token_budget import TokenBudgetEstimator
 from .unit_of_work import UnitOfWork, UnitOfWorkFactory
 from .vector_index import VectorDocument, VectorIndex, VectorSearchHit
 
@@ -82,6 +83,7 @@ __all__ = [
     "SubjectRepository",
     "TextDocument",
     "TextSearchHit",
+    "TokenBudgetEstimator",
     "UnitOfWork",
     "UnitOfWorkFactory",
     "VectorDocument",

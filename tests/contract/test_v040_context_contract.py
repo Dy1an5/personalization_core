@@ -204,12 +204,13 @@ def test_truncation_sections_are_keyed_by_the_frozen_section_enum() -> None:
     assert set(item.model_dump(mode="json")["sections"]) == {
         section.value for section in ContextSection
     }
-    assert ContextTruncation.model_validate(
-        {"reason": ContextTruncationReason.NO_BUDGET_REQUESTED}
-    ) == item
-    assert ContextTruncation.model_validate_json(
-        item.model_dump_json()
-    ) == item
+    assert (
+        ContextTruncation.model_validate(
+            {"reason": ContextTruncationReason.NO_BUDGET_REQUESTED}
+        )
+        == item
+    )
+    assert ContextTruncation.model_validate_json(item.model_dump_json()) == item
 
 
 def test_v04_types_round_trip_and_are_exported_from_the_package() -> None:
@@ -225,6 +226,18 @@ def test_v04_types_round_trip_and_are_exported_from_the_package() -> None:
         assert name in domain.__all__
         assert name in public.PUBLIC_API_EXPORTS
         assert getattr(public, name) is getattr(domain, name)
+
+
+def test_token_budget_port_is_injectable_and_versioned() -> None:
+    from personalization_core.infrastructure.context import Utf8CharEstimator
+    from personalization_core.ports import TokenBudgetEstimator
+
+    default = Utf8CharEstimator()
+    assert isinstance(default, TokenBudgetEstimator)
+    assert (default.name, default.version) == ("utf8-char-approx", "1.0")
+    for method in ("estimate_text", "estimate_context_item", "estimate_bundle"):
+        assert callable(getattr(default, method))
+    assert "TokenBudgetEstimator" not in public.PUBLIC_API_EXPORTS
 
 
 def test_candidate_handoff_boundary_is_structured_and_closed() -> None:

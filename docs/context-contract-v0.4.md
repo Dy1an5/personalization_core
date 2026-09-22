@@ -195,11 +195,23 @@ class TokenBudgetEstimator(Protocol):
 - Cost covers the whole serialisable structure — field names, values, `content`,
   `structured_value`, `evidence_refs`, ids and the bundle envelope — not only Memory text.
 
-Default `utf8-char-approx/1.0`: `max(1, ceil(units / 4) + overhead)` where `units` is the
-length of the canonical JSON of the value (`ensure_ascii=False`, keys sorted, no whitespace)
-and `overhead` is `4` per item; `estimate_bundle` adds the envelope once. It is an
-approximation, not any model's real token count; callers inject a model-specific estimator
-when precision matters.
+Default `utf8-char-approx/1.0` (`infrastructure/context/token_estimator.py`) counts UTF-8
+bytes of the canonical JSON of the value (`ensure_ascii=False`, `sort_keys=True`,
+`separators=(",", ":")`, `allow_nan=False`):
+
+```text
+estimate_text(t)         = max(1, ceil(utf8_bytes(t) / 4))
+estimate_context_item(i) = max(1, ceil(utf8_bytes(canonical_json(i)) / 4) + 4)
+estimate_bundle(b)       = max(1, 8 + sum(field_cost(v) for v in b.fields))
+field_cost(v)            = sum(estimate_context_item(e) for e in v)   # list of items
+                           max(1, ceil(utf8_bytes(canonical_json(v)) / 4))  # otherwise
+```
+
+so keys, values, `content`, `structured_value`, evidence references and ids all cost, while
+a scalar list such as `evidence_ids` is costed as a value. A non-string text, a non
+structured item/bundle, and any value that is not JSON representable (including NaN) raise
+`ValueError`. It is an approximation, not any model's real token count; callers inject a
+model-specific estimator when precision matters.
 
 ### 7.2 Mandatory-first selection
 
