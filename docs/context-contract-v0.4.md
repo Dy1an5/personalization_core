@@ -328,7 +328,14 @@ Deliberate, versioned behaviour changes (declared by
 2. `FeatureState` sections gain `as_of`/lifecycle filtering, so expired or not-yet-valid
    interests that v0.3 leaked are now excluded.
 3. Conflicts are filtered by `as_of` on both sides, so a conflict whose behaviour side has
-   expired is no longer emitted.
+   expired (or is missing from the loaded FeatureStates) is no longer emitted.
+4. The memory ranking key gains `confidence` and `freshness` components ahead of
+   `authority`, and `authority` now outranks `scope` (v0.3 ordered `scope` first). Equal
+   retrieval scores therefore break ties differently than v0.3; the hard-constraint
+   membership rule itself is unchanged.
+
+Not a change: `ContextRequest.policy_version` is a Domain-only field until Step 4.2 adds it
+to the HTTP schema; the Remote SDK deliberately omits it from the wire payload.
 
 ## 11. Additive change rules for implementation Steps
 

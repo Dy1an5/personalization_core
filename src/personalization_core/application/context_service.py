@@ -46,6 +46,7 @@ from personalization_core.ports.reranker import RerankCandidate, Reranker
 from personalization_core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from personalization_core.ports.vector_index import VectorDocument, VectorIndex
 
+from .context_policy import ContextPolicy, ContextPolicyInput, RetrievalSignal
 from .dto import PreferenceExplanation
 from .subject_service import SubjectService
 
@@ -55,12 +56,6 @@ _AUTHORITY_ORDER = {
     MemoryAuthority.INFERRED: 1,
     MemoryAuthority.CONFIRMED: 2,
     MemoryAuthority.EXPLICIT: 3,
-}
-_SCOPE_ORDER = {
-    MemoryScope.GLOBAL: 0,
-    MemoryScope.USE_CASE: 1,
-    MemoryScope.TOPIC: 2,
-    MemoryScope.ENTITY: 3,
 }
 
 
@@ -86,6 +81,7 @@ class ContextService:
         self._reranker = reranker
         self._audit_sink = audit_sink
         self._metrics = metrics
+        self._policy = ContextPolicy()
 
     async def explain_preference(
         self, subject: SubjectRef, dimension: str, value_key: str
@@ -287,30 +283,7 @@ class ContextService:
             states = list(
                 await uow.features.list_states(request.subject, FeatureStateFilter())
             )
-            recent = sorted(
-                states,
-                key=lambda state: (
-                    -(abs(state.short_term_score) * state.confidence),
-                    -state.updated_at.timestamp(),
-                    state.dimension,
-                    state.value_key,
-                ),
-            )[: request.recent_limit]
-            long_term = sorted(
-                states,
-                key=lambda state: (
-                    -(abs(state.long_term_score) * state.confidence),
-                    -state.updated_at.timestamp(),
-                    state.dimension,
-                    state.value_key,
-                ),
-            )[: request.long_term_limit]
-
             profile = await uow.profiles.get_latest(request.subject)
-            conflicts = self._relevant_conflicts(
-                profile.preferences if profile is not None else [],
-                set(memory_by_id),
-            )
             evidence_by_memory: dict[UUID, list[UUID]] = {}
             for memory_id in memory_by_id:
                 evidence_by_memory[memory_id] = sorted(
@@ -320,37 +293,41 @@ class ContextService:
                     key=str,
                 )
 
-            hard_memories = [
-                memory_by_id[memory_id]
-                for memory_id in sorted(
-                    candidates,
-                    key=lambda item: self._memory_sort_key(
-                        memory_by_id[item], candidates[item].score
-                    ),
+            selection = self._policy.select(
+                ContextPolicyInput(
+                    as_of=as_of,
+                    include_inferred=request.include_inferred,
+                    recent_limit=request.recent_limit,
+                    long_term_limit=request.long_term_limit,
+                    memories=tuple(memory_by_id.values()),
+                    feature_states=tuple(states),
+                    memory_evidence=evidence_by_memory,
+                    profile=profile,
+                    use_case=request.use_case,
+                    topic=request.topic,
+                    entity=request.entity,
+                    retrieval={
+                        memory_id: RetrievalSignal(
+                            score=max(0.0, min(1.0, candidate.score)),
+                            sources=frozenset(candidate.sources),
+                            matched_terms=frozenset(candidate.matched_terms),
+                        )
+                        for memory_id, candidate in candidates.items()
+                    },
                 )
-                if self._is_hard_constraint(memory_by_id[memory_id])
-            ]
-            hard_ids = {memory.id for memory in hard_memories}
-            ordered_candidates = sorted(
-                (
-                    (memory_by_id[memory_id], candidate)
-                    for memory_id, candidate in candidates.items()
-                    if memory_id not in hard_ids
-                ),
-                key=lambda item: self._memory_sort_key(item[0], item[1].score),
             )
+            hard_memories = selection.hard_constraints
             selected_hits, truncated = self._select_with_budget(
-                ordered_candidates,
+                selection.memories,
                 hard_memories,
-                evidence_by_memory,
                 request.token_budget,
             )
             evidence_ids = self._bundle_evidence_ids(
                 hard_memories,
                 selected_hits,
-                recent,
-                long_term,
-                conflicts,
+                selection.recent_interests,
+                selection.long_term_interests,
+                selection.conflicts,
                 evidence_by_memory,
             )
             estimated_tokens = self._estimate_bundle_tokens(
@@ -361,11 +338,11 @@ class ContextService:
                 subject=request.subject,
                 query_hash=query_hash,
                 generated_at=self._clock.now(),
-                hard_constraints=hard_memories,
-                memories=selected_hits,
-                recent_interests=recent,
-                long_term_interests=long_term,
-                conflicts=conflicts,
+                hard_constraints=list(hard_memories),
+                memories=list(selected_hits),
+                recent_interests=list(selection.recent_interests),
+                long_term_interests=list(selection.long_term_interests),
+                conflicts=list(selection.conflicts),
                 evidence_ids=evidence_ids,
                 estimated_tokens=estimated_tokens,
                 truncated=truncated,
@@ -459,18 +436,6 @@ class ContextService:
     def _is_hard_constraint(memory: MemoryRecord) -> bool:
         return memory.kind in {MemoryKind.CONSTRAINT, MemoryKind.INSTRUCTION} and (
             memory.authority in {MemoryAuthority.EXPLICIT, MemoryAuthority.CONFIRMED}
-        )
-
-    @staticmethod
-    def _memory_sort_key(
-        memory: MemoryRecord, score: float
-    ) -> tuple[float, int, int, float, str]:
-        return (
-            -score,
-            -_SCOPE_ORDER[memory.scope],
-            -_AUTHORITY_ORDER[memory.authority],
-            -memory.updated_at.timestamp(),
-            str(memory.id),
         )
 
     async def _embed_query(self, query: str) -> list[float]:
@@ -622,38 +587,16 @@ class ContextService:
             )
 
     @staticmethod
-    def _relevant_conflicts(
-        preferences: Sequence[object], memory_ids: set[UUID]
-    ) -> list[PreferenceConflict]:
-        result: list[PreferenceConflict] = []
-        for preference in preferences:
-            conflicts = getattr(preference, "conflicts", [])
-            for conflict in conflicts:
-                if set(conflict.memory_ids) & memory_ids:
-                    result.append(conflict)
-        return result
-
-    @staticmethod
     def _select_with_budget(
-        ordered: Sequence[tuple[MemoryRecord, _Candidate]],
+        ranked: Sequence[MemorySearchHit],
         hard: Sequence[MemoryRecord],
-        evidence_by_memory: dict[UUID, list[UUID]],
         budget: int | None,
     ) -> tuple[list[MemorySearchHit], bool]:
         used = sum(ContextService._estimate_memory_tokens(memory) for memory in hard)
         selected: list[MemorySearchHit] = []
         truncated = False
-        for memory, candidate in ordered:
-            hit = MemorySearchHit(
-                memory=memory,
-                score=max(0.0, min(1.0, candidate.score)),
-                sources=list(
-                    sorted(candidate.sources, key=lambda source: source.value)
-                ),
-                evidence_ids=evidence_by_memory.get(memory.id, []),
-                matched_terms=sorted(candidate.matched_terms),
-            )
-            cost = ContextService._estimate_memory_tokens(memory)
+        for hit in ranked:
+            cost = ContextService._estimate_memory_tokens(hit.memory)
             if budget is not None and used + cost > budget:
                 truncated = True
                 continue

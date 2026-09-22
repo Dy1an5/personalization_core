@@ -133,6 +133,7 @@ def make_state(
     short_term_score: float = 0.5,
     confidence: float = 0.8,
     status: FeatureStateStatus = FeatureStateStatus.ESTABLISHED,
+    valid_from: datetime | None = None,
     valid_until: datetime | None = None,
     evidence_ids: list[UUID] | None = None,
 ) -> FeatureState:
@@ -154,6 +155,7 @@ def make_state(
         ),
         status=status,
         as_of=NOW,
+        valid_from=valid_from,
         valid_until=valid_until,
         pipeline_name="test-pipeline",
         pipeline_version="1.0",
@@ -598,7 +600,12 @@ async def test_estimated_tokens_cover_memory_content_only() -> None:
     assert OTHER_EVIDENCE in bundle.evidence_ids
 
 
-async def test_interests_use_confidence_weighted_scores_and_ignore_validity() -> None:
+async def test_interests_rank_by_confidence_weighted_score_and_drop_expired_states() -> (
+    None
+):
+    # Declared v0.4 change (contract §10): FeatureState sections are now filtered by
+    # lifecycle and validity, so an expired state no longer leaks into the output.
+    # A not-yet-valid FeatureState cannot be constructed at all (valid_from <= as_of).
     factory = InMemoryUnitOfWorkFactory()
     await seed(
         factory,
@@ -616,9 +623,9 @@ async def test_interests_use_confidence_weighted_scores_and_ignore_validity() ->
                 confidence=1.0,
             ),
             make_state(
-                value_key="expired",
-                long_term_score=0.5,
-                short_term_score=0.5,
+                value_key="gamma",
+                long_term_score=0.95,
+                short_term_score=0.95,
                 confidence=1.0,
                 status=FeatureStateStatus.EXPIRED,
                 valid_until=NOW - timedelta(days=1),
@@ -628,16 +635,11 @@ async def test_interests_use_confidence_weighted_scores_and_ignore_validity() ->
     bundle = await build_service(factory).resolve_context(
         ContextRequest(subject=SUBJECT, recent_limit=2, long_term_limit=2)
     )
-    assert [state.value_key for state in bundle.recent_interests] == [
-        "alpha",
-        "expired",
-    ]
+    assert [state.value_key for state in bundle.recent_interests] == ["alpha", "beta"]
     assert [state.value_key for state in bundle.long_term_interests] == [
         "beta",
-        "expired",
+        "alpha",
     ]
-    # v0.3 lists FeatureState rows without any as_of or lifecycle filtering.
-    assert bundle.recent_interests[1].status == FeatureStateStatus.EXPIRED
 
 
 async def test_full_text_and_vector_sources_are_tagged_and_unmatched_hits_drop() -> (
@@ -690,26 +692,58 @@ async def test_reranker_overrides_score_and_failures_keep_existing_hits() -> Non
     assert failed.memories[0].sources == ["full_text", "structured"]
 
 
-async def test_conflicts_use_latest_profile_and_the_pre_truncation_candidate_set() -> (
-    None
-):
+async def test_conflicts_are_selected_before_the_budget_truncates_memories() -> None:
     factory = InMemoryUnitOfWorkFactory()
     await seed(
         factory,
         memories=[make_memory(1), make_memory(2)],
+        states=[make_state(long_term_score=-0.8, short_term_score=-0.8)],
         snapshots=[make_snapshot([UUID(int=1)])],
     )
-    bundle = await build_service(factory).resolve_context(
-        ContextRequest(subject=SUBJECT, as_of=NOW - timedelta(days=365))
-    )
+    context = build_service(factory)
+    bundle = await context.resolve_context(ContextRequest(subject=SUBJECT))
     assert [conflict.memory_ids for conflict in bundle.conflicts] == [[UUID(int=1)]]
-    # The latest Profile is used even for a historical as_of ...
-    truncated = await build_service(factory).resolve_context(
+    truncated = await context.resolve_context(
         ContextRequest(subject=SUBJECT, token_budget=1)
     )
     assert truncated.memories == []
-    # ... and a Memory dropped by the budget still contributes its conflict.
+    # A Memory dropped by the budget still contributes its conflict.
     assert [conflict.memory_ids for conflict in truncated.conflicts] == [[UUID(int=1)]]
+
+
+async def test_conflicts_are_dropped_when_a_side_is_not_valid_at_as_of() -> None:
+    # Declared v0.4 change (contract §3): both sides of a conflict are time-checked,
+    # so a historical as_of that predates the FeatureState yields no conflict.
+    factory = InMemoryUnitOfWorkFactory()
+    await seed(
+        factory,
+        memories=[make_memory(1), make_memory(2)],
+        states=[make_state(long_term_score=-0.8, short_term_score=-0.8)],
+        snapshots=[make_snapshot([UUID(int=1)])],
+    )
+    historical = await build_service(factory).resolve_context(
+        ContextRequest(subject=SUBJECT, as_of=NOW - timedelta(days=365))
+    )
+    assert historical.conflicts == []
+
+    factory = InMemoryUnitOfWorkFactory()
+    await seed(
+        factory,
+        memories=[make_memory(1), make_memory(2)],
+        states=[
+            make_state(
+                long_term_score=-0.8,
+                short_term_score=-0.8,
+                status=FeatureStateStatus.EXPIRED,
+                valid_until=NOW - timedelta(days=1),
+            )
+        ],
+        snapshots=[make_snapshot([UUID(int=1)])],
+    )
+    expired = await build_service(factory).resolve_context(
+        ContextRequest(subject=SUBJECT)
+    )
+    assert expired.conflicts == []
 
 
 async def test_conflicts_are_dropped_when_their_memory_is_not_a_candidate() -> None:

@@ -606,8 +606,11 @@ class ContextRemoteOperations(_OperationGroup):
                 raise ValueError("context request was provided twice")
             request = subject_id
             subject_id = request.subject.subject_id.root
+        # ``policy_version`` is a v0.4 Domain field the v0.3 HTTP schema does not accept
+        # yet, so it stays out of the wire payload until the HTTP contract is frozen.
+        wire_exclude = {"subject", "policy_version"}
         if request is not None:
-            body = request.model_dump(mode="json", exclude={"subject"})
+            body = request.model_dump(mode="json", exclude=wire_exclude)
         else:
             body = ContextRequest(
                 subject=self._client.subject_ref(str(subject_id)),
@@ -620,7 +623,7 @@ class ContextRemoteOperations(_OperationGroup):
                 recent_limit=recent_limit,
                 long_term_limit=long_term_limit,
                 include_inferred=include_inferred,
-            ).model_dump(mode="json", exclude={"subject"})
+            ).model_dump(mode="json", exclude=wire_exclude)
         return await self._client._request(
             "POST",
             f"/subjects/{subject_id}/context:resolve",
