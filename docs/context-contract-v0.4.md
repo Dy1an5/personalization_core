@@ -1,0 +1,329 @@
+# v0.4 Context Contract
+
+Status: frozen for implementation (Step 0.2). Normative for v0.4.0.
+Baseline of what exists today: `docs/context-baseline-v0.4.md`.
+Frozen by: `tests/contract/test_v040_context_semantics.py`.
+
+This document defines the **semantics** of the v0.4 Context output: which section an item
+comes from, how time and scope are applied, how items are ranked and truncated, what has to
+be recorded to replay a bundle, and which v0.3 surfaces must keep working. It does not add
+runtime behaviour by itself; later Steps implement it.
+
+## 1. Invariants
+
+1. `ContextBundle` is a transient, structured, explainable task output. It is not a fact
+   layer, not a prompt, and not a natural-language answer.
+2. Core never calls an LLM, never generates natural language, never parses natural language,
+   and never writes a model output back as Event, Evidence, Memory, FeatureState or Profile.
+3. Core only consumes facts, Profile/Memory/FeatureState and candidate content that the caller
+   already provides. It never scans a full candidate store.
+4. Every item must be traceable to a Memory id, a FeatureState key or a Profile preference
+   coordinate, plus its evidence references.
+5. Hard constraints and conflicts are never silently dropped, by budget or by any other rule.
+6. Behavioural inference never overrides an explicitly stated value; conflicts are kept and
+   returned.
+7. `as_of`, `(tenant_id, namespace, subject_id)`, Memory validity and FeatureState validity
+   mean the same thing at every entry point.
+8. v0.4.0 adds **no** database table, **no** migration and **no** new runtime dependency.
+   Context and Candidate payloads are ephemeral: never persisted, never part of a default
+   audit, never an input to Profile reconstruction.
+
+## 2. Version identifiers
+
+Each identifier is a non-empty, stable string. Changing a rule that alters output requires
+bumping the matching version.
+
+| Identifier | v0.4.0 value | Covers |
+| --- | --- | --- |
+| `context_algorithm_version` | `context-resolver-2.0` | bundle assembly and section mapping |
+| `context_policy_version` | `context-policy-2.0` | filtering, ranking, mandatory set, truncation |
+| default token estimator | name `utf8-char-approx`, version `1.0` | cost model in §7 |
+| `full_text_index_version` / `vector_index_version` | from the port, else `none` | retrieval used |
+| `reranker_version` | from the port, else `none` | reranking used |
+
+`v0.3` callers keep reading `algorithm_version`; in v0.4 bundles it carries
+`context-resolver-2.0`, and `context_policy_version` is additionally recorded in metadata.
+
+## 3. Sections and source mapping
+
+| Section | Source object | Selection rule | Mandatory |
+| --- | --- | --- | --- |
+| `hard_constraints` | `MemoryRecord` | `kind ∈ {constraint, instruction}` **and** `authority ∈ {explicit, confirmed}` **and** effective at `as_of` **and** scope-visible | yes |
+| `explicit_preferences` | `ResolvedPreference` | `explicit_memory_ids` non-empty (resolutions `explicit_only`, `aligned`, `explicit_overrides_behavior`, `unresolved_conflict`) and every listed Memory is effective at `as_of` | no |
+| `inferred_preferences` | `ResolvedPreference` | `resolution == behavior_only` **and** the referenced FeatureState is valid at `as_of` **and** its `status == established` | no |
+| `recent_interests` | `FeatureState` | valid at `as_of` (half-open) and `status != expired`; ranked by short-term contribution | no |
+| `long_term_interests` | `FeatureState` | same eligibility; ranked by long-term contribution | no |
+| `conflicts` | `PreferenceConflict` | coordinate still resolvable at `as_of`: the memory side has ≥1 effective explicit/confirmed Memory **and** the behaviour side has a valid FeatureState | yes |
+| `memories` | `MemorySearchHit` | unchanged v0.3 retrieval semantics, kept for compatibility | no |
+
+Additional frozen rules:
+
+- `ProfileCandidate` items (`resolution == "candidate_behavior"`) never appear in
+  `explicit_preferences` or `inferred_preferences`, in any request configuration, in v0.4.0.
+  A candidate may only be promoted by the normal `confirm` path into a Memory. v0.4.0 does
+  **not** add an `include_candidates` selector.
+- `include_inferred` controls only inferred-derived content
+  (`inferred_preferences`, `status == inferred` memory hits). It can never remove explicit or
+  confirmed constraints, explicit preferences, or the explicit side of a conflict.
+- A candidate that survives `has_query_retrieval` filtering as a hard constraint stays in
+  `hard_constraints` even when it matches no query term (unchanged v0.3 behaviour).
+- `explicit_preferences` and `inferred_preferences` may share a Profile coordinate, but each
+  keeps its own authority, FeatureState provenance and conflict evidence.
+- Interests are structured items, not raw `FeatureState`: they never carry `value`,
+  `confidence_factors`, or the full `evidence_ids` list beyond the references contract in §4.
+
+## 4. Per-item field contract
+
+All items are strict, frozen, `extra="forbid"` domain models using `UtcDatetime` and stable
+string enums. JSON field names are lower-case snake_case; timestamps are RFC 3339 UTC.
+
+### 4.1 Shared provenance
+
+`ContextProvenance` is embedded in every structured item:
+
+| Field | Rule |
+| --- | --- |
+| `evidence_refs` | `list["evidence:<uuid>"]`, non-empty, de-duplicated, sorted ascending by string |
+| `valid_from` / `valid_until` | UTC, half-open `valid_from <= t < valid_until`; when both present `valid_until > valid_from` |
+| `algorithm_version` | non-empty |
+| `producer_name` + `producer_version` | both present or both absent |
+| `pipeline_name` + `pipeline_version` | both present or both absent |
+| — | at least one of the producer pair or the pipeline pair must be present |
+
+### 4.2 Value semantics
+
+| Field | Rule |
+| --- | --- |
+| `polarity` | `positive \| negative \| neutral \| unknown` |
+| `score` | `[-1, 1]`, finite; sign must match `polarity` (`positive > 0`, `negative < 0`, `neutral/unknown == 0`) |
+| `confidence` | `[0, 1]`, finite |
+
+### 4.3 Item-specific fields
+
+- `ContextPreference`: `source ∈ {explicit, inferred}` (exactly two values), `dimension`,
+  `value_key`, `value: JsonValue | None`, `memory_ids` (empty unless `source == explicit`,
+  de-duplicated, sorted by string), `feature_state_key | None`, `resolution | None` (explicit
+  side only), `provenance`.
+- `ContextConstraint`: `memory_id`, `key`, `kind ∈ {constraint, instruction}`, `content`
+  (non-empty, length-capped by the same bound as Memory content), `structured_value | None`,
+  `authority ∈ {explicit, confirmed}`, `scope`, `scope_value` (`None` iff `global`),
+  `polarity`, `score`, `confidence`, `provenance`.
+- `ContextInterest`: `horizon ∈ {recent, long_term}`, `dimension`, `value_key`, `value_key`
+  scoping, `polarity`, `horizon_score` (the `short_term_score` or `long_term_score` of its own
+  horizon), `score` (ranking contribution `abs(horizon_score) * confidence`, sign preserved),
+  `confidence`, `feature_state_key`, `aggregator_name`, `provenance`.
+- `ContextConflict`: `dimension`, `value_key`, memory side
+  (`memory_ids`, `memory_polarity`, `memory_confidence`), behaviour side
+  (`feature_state_key`, `behavior_polarity`, `behavior_score`), `reason`, both sides' evidence
+  refs merged into `provenance.evidence_refs`, `algorithm_version`, `pipeline_name`,
+  `pipeline_version`. Equal known polarities on the two sides are not a conflict and are
+  rejected (v0.3 rule, unchanged).
+- `MemorySearchHit` keeps its v0.3 shape (`memory`, `score`, `sources`, `evidence_ids`,
+  `matched_terms`) and `sources ⊆ {structured, full_text, vector, reranked}` stays exact.
+
+## 5. Time and selector semantics
+
+- `as_of` defaults to the injected `Clock.now()` in UTC and is resolved **once** per request;
+  every section, retrieval re-check, conflict and evidence selection uses that single value.
+- `valid_from` is inclusive, `valid_until` is exclusive. An item whose window has not started
+  or has already ended never enters a formal section.
+- `FeatureState` gains the same half-open treatment as Memory: `status == expired` or
+  `valid_until <= as_of` excludes it; `valid_from > as_of` excludes it.
+- The Profile is read with the existing `get_latest` query — v0.4.0 adds no time-travel
+  repository method and no migration — and the chosen `profile_id`/`profile_version` is always
+  reported in metadata. `as_of` is applied to the preference's Memory and FeatureState sides,
+  so a conflict whose support has expired at `as_of` is dropped rather than silently mixing
+  timelines.
+- `use_case`, `topic`, `entity` select memories by exact `scope_value` of that scope; `global`
+  memories are always visible. In v0.4 the same three selectors additionally restrict
+  Profile/Feature-derived items to coordinates whose supporting Memory scope is visible, and
+  `global` support keeps them visible.
+- Every repository read is bound to `tenant_id`, `namespace`, `subject_id`. An index hit is
+  always re-validated against the subject-scoped repository before it can appear; a hit whose
+  source row is missing, non-effective, out of scope or filtered by authority is dropped
+  without revealing its existence.
+
+## 6. Ranking
+
+Section order (earlier = higher priority, and the first two are mandatory):
+
+```text
+hard_constraints > conflicts > explicit_preferences > inferred_preferences
+  > recent_interests > long_term_interests > memories
+```
+
+Within a section the sort is total and deterministic, on the tuple
+
+```text
+(-relevance, -abs(score), -confidence, -freshness,
+ -authority_rank, -scope_rank, -updated_at, stable_id)
+```
+
+where
+
+- `relevance` is the retrieval score when a query is active, else `0.0`;
+- `freshness` is `last_evidence_at` when present, else `updated_at`;
+- `authority_rank`: `explicit 3 > confirmed 2 > inferred 1`;
+- `scope_rank`: `entity 4 > topic 3 > use_case 2 > global 1`;
+- `stable_id` is the Memory id, the `feature_state_key`, or
+  `"<dimension>/<value_key>"` for coordinate-keyed items, compared as a string ascending.
+
+The final tie-breaker makes ranking a pure function of the inputs: no dictionary ordering, no
+`generated_at`, no provider call order. Identical inputs plus identical versions must produce
+identical output ordering.
+
+## 7. Token budget and truncation
+
+### 7.1 Estimator port
+
+```python
+class TokenBudgetEstimator(Protocol):
+    name: str
+    version: str
+
+    def estimate_text(self, text: str) -> int: ...
+    def estimate_context_item(self, item: object) -> int: ...
+    def estimate_bundle(self, bundle: object) -> int: ...
+```
+
+- Injected from the composition boundary (`from_components`, engine factory, HTTP runtime);
+  never imported from an LLM SDK; the default implementation adds no dependency.
+- Output is always `>= 1`; never negative, never NaN/inf, never a silent fallback.
+- Cost covers the whole serialisable structure — field names, values, `content`,
+  `structured_value`, `evidence_refs`, ids and the bundle envelope — not only Memory text.
+
+Default `utf8-char-approx/1.0`: `max(1, ceil(units / 4) + overhead)` where `units` is the
+length of the canonical JSON of the value (`ensure_ascii=False`, keys sorted, no whitespace)
+and `overhead` is `4` per item; `estimate_bundle` adds the envelope once. It is an
+approximation, not any model's real token count; callers inject a model-specific estimator
+when precision matters.
+
+### 7.2 Mandatory-first selection
+
+1. Select all mandatory items (`hard_constraints`, `conflicts`) first, in §6 order.
+2. `mandatory_tokens =` their estimated cost. If `token_budget is None`, no artificial
+   truncation happens and everything is selected.
+3. Otherwise walk optional sections in §6 order and keep an item while
+   `used + item_cost <= token_budget`.
+4. If `mandatory_tokens > token_budget`, keep every mandatory item anyway, drop all optional
+   items, set `truncated = true` and `reason = mandatory_items_exceed_budget`. Total estimated
+   tokens may exceed the requested budget; this is expected and must be reported.
+5. An optional item that does not fit is omitted whole — never clipped, never partially
+   serialised.
+
+### 7.3 Truncation metadata
+
+`ContextTruncation` fields:
+
+| Field | Rule |
+| --- | --- |
+| `requested_budget` | `int | None`, mirrors the request |
+| `estimated_tokens` | cost of the emitted bundle |
+| `mandatory_tokens` | cost of mandatory items actually emitted |
+| `optional_tokens` | cost of optional items actually emitted |
+| `truncated` | `true` iff something was omitted or the mandatory set exceeded the budget |
+| `reason` | `no_budget_requested \| within_budget \| mandatory_items_exceed_budget \| optional_items_dropped` |
+| `sections` | per-section `{selected: int, omitted: int}` for all seven sections |
+
+`estimated_tokens` (the v0.3 field) remains the same integer meaning: the estimate of the
+emitted bundle, now produced by the declared estimator.
+
+### 7.4 Evidence closure
+
+An emitted item's `provenance.evidence_refs` and the bundle-level evidence list must cover
+exactly the emitted items. Evidence belonging to an omitted item must not be presented as if
+its item was output. Omitted counts are reported instead.
+
+## 8. Build metadata and replay
+
+`ContextBuildMetadata` records, and nothing but:
+
+| Field | Content |
+| --- | --- |
+| `context_algorithm_version`, `context_policy_version` | §2 |
+| `profile_id`, `profile_version` | chosen snapshot, or `None`/`None` when absent |
+| `as_of` | the single resolved timestamp |
+| `generated_at` | wall clock, excluded from replay equality and from the digest |
+| `request_digest` | lower-case SHA-256 of the canonical request projection |
+| `token_estimator_name`, `token_estimator_version` | estimator actually used |
+| `full_text_index_version`, `vector_index_version`, `reranker_version` | `none` when unset |
+| `source_watermark` | Profile watermark when available |
+| `input_summary` | counts only: memories, feature states, preferences, conflicts, candidates considered |
+
+`request_digest` is the canonical JSON (`sort_keys=True`, `ensure_ascii=False`,
+`separators=(",", ":")`) of `{query_hash, use_case, topic, entity, as_of, token_budget,
+recent_limit, long_term_limit, include_inferred, policy_version}`. The raw query is replaced
+by its SHA-256 hash, so a digest is safe to log.
+
+Replay boundary: equal `(profile version, as_of, request_digest, context_algorithm_version,
+context_policy_version, token estimator, index versions)` ⇒ byte-identical bundle except
+`generated_at`. Replay needs no persisted Context; nothing about a bundle is stored.
+
+Audit and metrics may only contain: subject ref, hashes, lengths, counts, versions, requested
+budget, estimated tokens, `truncated`/`reason`. Never a query, `content`,
+`structured_value`, evidence excerpt, candidate text or token payload.
+
+## 9. Candidate and LLM handoff
+
+`ContextAnalysisInput` is the only handoff object and is a plain serialisable DTO:
+
+- `bundle`: the `ContextBundle`;
+- `candidates`: caller-provided `CandidateSet`;
+- `candidate_set_version` and per-candidate `source`/`version` digests.
+
+A `Candidate` carries a stable non-empty `id`, non-empty `content`, JSON-safe controlled
+`metadata`, an optional `score`, and source/version digests. Size limits are enforced per
+candidate and per set. `ContextAnalysisInput` has **no** method or field that persists,
+applies, writes back, or returns a model response; Core exposes no LLM, prompt, ranking or
+feedback endpoint. Candidate content never enters the `ContextBundle`, default audit, jobs or
+Profile rebuild inputs.
+
+A caller that wants a model's conclusion to become a fact must ingest it through the existing
+explicit paths, where it carries the caller's own authority — that is a deliberate write by
+the caller, never an automatic side effect of building Context.
+
+## 10. v0.3 compatibility matrix
+
+`ContextRequest`, `ContextBundle`, `ContextResolveRequest` and the domain models are
+`frozen=True`, `strict=True`, `extra="forbid"`. Therefore:
+
+| Surface | Must keep working unchanged | v0.4 change class |
+| --- | --- | --- |
+| `ContextRequest` fields | `subject, query, use_case, topic, entity, as_of, token_budget, recent_limit, long_term_limit, include_inferred`, their types, bounds and defaults | additive only: new optional fields with defaults (§11) |
+| `ContextBundle` fields | all 14 v0.3 keys, types and meanings, including `algorithm_version`, `full_text_index_version`, `vector_index_version`, `truncated`, `estimated_tokens`, `evidence_ids`, `memories`, `hard_constraints`, `recent_interests`, `long_term_interests`, `conflicts` | additive: new sections + `metadata` + `truncation` |
+| Section content of v0.3 fields | `hard_constraints` stays `list[MemoryRecord]`, `recent_interests`/`long_term_interests` stay `list[FeatureState]`, `conflicts` stays `list[PreferenceConflict]`, `memories` stays `list[MemorySearchHit]` | unchanged; the compact structured views are **new** fields, not replacements |
+| `ContextSource` | exactly `structured, full_text, vector, reranked` | unchanged |
+| Validation | duplicate memory ids inside `hard_constraints`/`memories`, overlap between them, non-SHA-256 `query_hash` | unchanged, extended in §11 |
+| HTTP | `POST /subjects/{subject_id}/context:resolve`, `GET /subjects/{id}/preferences/{d}/{v}:explain`, request field names, `extra="forbid"` rejection, `400 INVALID_ARGUMENT` / `404 SUBJECT_NOT_FOUND` / `410 SUBJECT_DELETED` / `413 REQUEST_TOO_LARGE` / provider error mapping, success envelope | additive response keys only |
+| OpenAPI | `docs/openapi-0.3.0.json` is immutable | new `docs/openapi-0.4.0.json`, verified additive |
+| Embedded SDK | `engine.context.resolve(request)`, `resolve_context` alias, `explain`, sync facade | unchanged signatures |
+| Remote SDK | `client.context.resolve(subject_id_or_request, request=None, **selectors)`, `resolve_context` alias, `ContextBundle` response parsing, stable error codes | unchanged signatures; v0.4 keys parsed losslessly |
+| `public.py` | no removal, no rename; `PUBLIC_API_VERSION` stays `0.3.0` until the release Step | additive exports only |
+
+Deliberate, versioned behaviour changes (declared by
+`context_algorithm_version`/`context_policy_version`/estimator version, and the only ones):
+
+1. `estimated_tokens` and `truncated` are computed over the whole structured bundle by the
+   declared estimator, so the numeric estimate and which ordinary `memories` survive a small
+   `token_budget` may differ from v0.3 for identical data. Field type, meaning and bounds do
+   not change, and mandatory items are never dropped.
+2. `FeatureState` sections gain `as_of`/lifecycle filtering, so expired or not-yet-valid
+   interests that v0.3 leaked are now excluded.
+3. Conflicts are filtered by `as_of` on both sides, so a conflict whose behaviour side has
+   expired is no longer emitted.
+
+## 11. Additive change rules for implementation Steps
+
+1. A new field on a v0.3 model must have a default, and a v0.3-shaped JSON payload must keep
+   validating into the v0.4 model.
+2. A new enum keeps its existing members; new members are appended and covered by a contract
+   test.
+3. A new required field may only be introduced on a **new** model, never on an existing v0.3
+   model.
+4. A new public name is added to `public.py`, `domain/__init__.py` and the public-API freeze
+   test in the same Step.
+5. `policy_version` on `ContextRequest`, when added, must default to the current frozen
+   policy (`context-policy-2.0`); an unknown or unsupported value is an error, never a silent
+   fallback to a different ranking.
+6. No v0.4 Step may add a database table, migration, LLM client, tokenizer dependency,
+   Context cache or candidate persistence. If it seems necessary, that Step is marked `[!]`.
