@@ -138,6 +138,25 @@ class MemoryExtractionResult(StrictFrozenDomainModel):
     items: list[MemoryExtractionItem]
 
 
+class MemoryProjectionResult(StrictFrozenDomainModel):
+    memory_count: int = Field(ge=0, strict=True)
+    assertion_count: int = Field(ge=0, strict=True)
+    imported_baseline_count: int = Field(ge=0, strict=True)
+    applied_revision_count: int = Field(ge=0, strict=True)
+    as_of: UtcDatetime
+    projection_digest: NonEmptyString
+
+
+class MemoryConsolidationResult(StrictFrozenDomainModel):
+    pipeline_name: NonEmptyString
+    pipeline_version: NonEmptyString
+    as_of: UtcDatetime
+    created_count: int = Field(ge=0, strict=True)
+    updated_count: int = Field(ge=0, strict=True)
+    expired_count: int = Field(ge=0, strict=True)
+    skipped_count: int = Field(ge=0, strict=True)
+
+
 class FeatureProcessingResult(StrictFrozenDomainModel):
     event_id: UUID
     created_observation_count: int = Field(ge=0, strict=True)

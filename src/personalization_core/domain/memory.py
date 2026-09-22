@@ -123,6 +123,13 @@ class MemoryRecord(StrictFrozenDomainModel):
 
     deleted_at: UtcDatetime | None = None
 
+    # Provenance for inferred projections.  Explicit memories keep the
+    # defaults; consolidation fills these fields with the producing pipeline
+    # and the exact Feature keys it consumed.
+    producer_name: NonEmptyString | None = None
+    producer_version: NonEmptyString | None = None
+    source_feature_keys: list[NonEmptyString] = Field(default_factory=list)
+
     @model_validator(mode="after")
     def validate_memory(self) -> MemoryRecord:
         _validate_scope(
@@ -146,6 +153,27 @@ class MemoryRecord(StrictFrozenDomainModel):
             raise ValueError("non-deleted Memory cannot have deleted_at")
 
         return self
+
+
+MEMORY_ASSERTION_SCHEMA_VERSION = "1.0"
+
+
+class MemoryAssertion(StrictFrozenDomainModel):
+    """Append-only input to the replayable Memory projection."""
+
+    id: UUID
+    subject: SubjectRef
+    logical_memory_id: UUID
+    revision: int = Field(ge=1)
+    assertion_type: NonEmptyString
+    normalized_content: NonEmptyString
+    snapshot: dict[str, JsonValue]
+    actor: NonEmptyString
+    reason: NonEmptyString
+    occurred_at: UtcDatetime
+    evidence_id: UUID
+    imported_baseline: bool = False
+    schema_version: NonEmptyString = MEMORY_ASSERTION_SCHEMA_VERSION
 
 
 class MemoryRevision(StrictFrozenDomainModel):
@@ -286,6 +314,9 @@ def create_inferred_memory(
     evidence_count: int = 0,
     now: UtcDatetime,
     memory_id: UUID | None = None,
+    producer_name: str | None = None,
+    producer_version: str | None = None,
+    source_feature_keys: list[str] | None = None,
 ) -> MemoryRecord:
     """
     行为 / 模型推断生成的 Memory：
@@ -316,6 +347,9 @@ def create_inferred_memory(
         created_at=now,
         updated_at=now,
         deleted_at=None,
+        producer_name=producer_name,
+        producer_version=producer_version,
+        source_feature_keys=source_feature_keys or [],
     )
 
 

@@ -21,7 +21,11 @@ from personalization_core.domain.evidence import Evidence
 from personalization_core.domain.features import FeatureObservation, FeatureState
 from personalization_core.domain.identifiers import EntityRef, SubjectRef
 from personalization_core.domain.jobs import ProcessingRun
-from personalization_core.domain.memory import MemoryRecord, MemoryRevision
+from personalization_core.domain.memory import (
+    MemoryAssertion,
+    MemoryRecord,
+    MemoryRevision,
+)
 from personalization_core.domain.profile import ProfileSnapshot
 from personalization_core.domain.subjects import Subject
 
@@ -193,6 +197,20 @@ class MemoryRevisionRepository(Protocol):
     async def list(
         self, subject: SubjectRef, memory_id: UUID
     ) -> Sequence[MemoryRevision]:
+        raise NotImplementedError
+
+
+@runtime_checkable
+class MemoryAssertionRepository(Protocol):
+    async def add(self, subject: SubjectRef, assertion: MemoryAssertion) -> None:
+        raise NotImplementedError
+
+    async def list(
+        self, subject: SubjectRef, logical_memory_id: UUID
+    ) -> Sequence[MemoryAssertion]:
+        raise NotImplementedError
+
+    async def list_all(self, subject: SubjectRef) -> Sequence[MemoryAssertion]:
         raise NotImplementedError
 
 

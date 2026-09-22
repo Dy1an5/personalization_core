@@ -12,6 +12,7 @@ from .repositories import (
     EventRepository,
     EvidenceRepository,
     FeatureRepository,
+    MemoryAssertionRepository,
     MemoryRepository,
     MemoryRevisionRepository,
     ProcessingRunRepository,
@@ -44,6 +45,10 @@ class UnitOfWork(Protocol):
 
     @property
     def memory_revisions(self) -> MemoryRevisionRepository:
+        raise NotImplementedError
+
+    @property
+    def memory_assertions(self) -> MemoryAssertionRepository:
         raise NotImplementedError
 
     @property

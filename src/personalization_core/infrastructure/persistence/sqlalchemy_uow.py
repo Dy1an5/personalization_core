@@ -13,6 +13,7 @@ from personalization_core.ports.repositories import (
     EventRepository,
     EvidenceRepository,
     FeatureRepository,
+    MemoryAssertionRepository,
     MemoryRepository,
     MemoryRevisionRepository,
     ProcessingRunRepository,
@@ -27,6 +28,7 @@ from .repositories import (
     SQLAlchemyEventRepository,
     SQLAlchemyEvidenceRepository,
     SQLAlchemyFeatureRepository,
+    SQLAlchemyMemoryAssertionRepository,
     SQLAlchemyMemoryRepository,
     SQLAlchemyMemoryRevisionRepository,
     SQLAlchemyProcessingRunRepository,
@@ -42,6 +44,7 @@ from .sqlalchemy_models import (
     FeatureObservationRow,
     FeatureStateEvidenceRow,
     FeatureStateRow,
+    MemoryAssertionRow,
     MemoryEvidenceRow,
     MemoryRevisionRow,
     MemoryRow,
@@ -100,6 +103,12 @@ class SQLAlchemyUnitOfWork(UnitOfWork):
         return cast(MemoryRevisionRepository, self._repositories["memory_revisions"])
 
     @property
+    def memory_assertions(self):
+        if self._session is None:
+            raise RuntimeError("unit of work is not active")
+        return cast(MemoryAssertionRepository, self._repositories["memory_assertions"])
+
+    @property
     def features(self):
         if self._session is None:
             raise RuntimeError("unit of work is not active")
@@ -137,6 +146,7 @@ class SQLAlchemyUnitOfWork(UnitOfWork):
             "evidence": SQLAlchemyEvidenceRepository(self._session),
             "memories": SQLAlchemyMemoryRepository(self._session),
             "memory_revisions": SQLAlchemyMemoryRevisionRepository(self._session),
+            "memory_assertions": SQLAlchemyMemoryAssertionRepository(self._session),
             "features": SQLAlchemyFeatureRepository(self._session),
             "profiles": SQLAlchemyProfileRepository(self._session),
             "processing_runs": SQLAlchemyProcessingRunRepository(self._session),
@@ -212,6 +222,11 @@ class SQLAlchemyUnitOfWork(UnitOfWork):
         )
         await session.execute(
             delete(MemoryRevisionRow).where(MemoryRevisionRow.subject_pk == subject_pk)
+        )
+        await session.execute(
+            delete(MemoryAssertionRow).where(
+                MemoryAssertionRow.subject_pk == subject_pk
+            )
         )
         await session.execute(
             delete(ProfileSnapshotRow).where(

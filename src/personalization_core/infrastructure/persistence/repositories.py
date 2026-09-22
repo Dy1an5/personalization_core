@@ -35,6 +35,7 @@ from personalization_core.domain.features import (
 from personalization_core.domain.identifiers import EntityRef, SubjectRef
 from personalization_core.domain.jobs import ProcessingRun, ProcessingStatus
 from personalization_core.domain.memory import (
+    MemoryAssertion,
     MemoryRecord,
     MemoryRevision,
     PreferenceTarget,
@@ -48,6 +49,7 @@ from personalization_core.ports.repositories import (
     EvidenceRepository,
     FeatureRepository,
     FeatureStateFilter,
+    MemoryAssertionRepository,
     MemoryFilter,
     MemoryRepository,
     MemoryRevisionRepository,
@@ -64,6 +66,7 @@ from .sqlalchemy_models import (
     FeatureObservationRow,
     FeatureStateEvidenceRow,
     FeatureStateRow,
+    MemoryAssertionRow,
     MemoryEvidenceRow,
     MemoryRevisionRow,
     MemoryRow,
@@ -186,6 +189,27 @@ def _memory(row: MemoryRow, subject: SubjectRef) -> MemoryRecord:
         created_at=row.created_at,
         updated_at=row.updated_at,
         deleted_at=row.deleted_at,
+        producer_name=row.producer_name,
+        producer_version=row.producer_version,
+        source_feature_keys=list(row.source_feature_keys or []),
+    )
+
+
+def _memory_assertion(row: MemoryAssertionRow, subject: SubjectRef) -> MemoryAssertion:
+    return MemoryAssertion(
+        id=row.id,
+        subject=subject,
+        logical_memory_id=row.logical_memory_id,
+        revision=row.revision,
+        assertion_type=row.assertion_type,
+        normalized_content=row.normalized_content,
+        snapshot=dict(row.snapshot),
+        actor=row.actor,
+        reason=row.reason,
+        occurred_at=row.occurred_at,
+        evidence_id=row.evidence_id,
+        imported_baseline=row.imported_baseline,
+        schema_version=row.schema_version,
     )
 
 
@@ -582,6 +606,9 @@ def _memory_values(memory: MemoryRecord) -> dict[str, Any]:
         "created_at": memory.created_at,
         "updated_at": memory.updated_at,
         "deleted_at": memory.deleted_at,
+        "producer_name": memory.producer_name,
+        "producer_version": memory.producer_version,
+        "source_feature_keys": list(memory.source_feature_keys),
     }
 
 
@@ -809,6 +836,85 @@ class SQLAlchemyMemoryRevisionRepository(MemoryRevisionRepository):
             )
         ).all()
         return [_memory_revision(row, subject) for row in rows]
+
+
+class SQLAlchemyMemoryAssertionRepository(MemoryAssertionRepository):
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+    async def add(self, subject: SubjectRef, assertion: MemoryAssertion) -> None:
+        _ensure_scope(subject, assertion.subject)
+        pk = await _subject_pk(self.session, subject)
+        if pk is None:
+            raise InvalidArgumentError("subject does not exist")
+        if (
+            await self.session.scalar(
+                select(EvidenceRow.id).where(
+                    EvidenceRow.id == assertion.evidence_id,
+                    EvidenceRow.subject_pk == pk,
+                )
+            )
+            is None
+        ):
+            raise InvalidArgumentError("evidence does not exist")
+        self.session.add(
+            MemoryAssertionRow(
+                id=assertion.id,
+                subject_pk=pk,
+                logical_memory_id=assertion.logical_memory_id,
+                revision=assertion.revision,
+                assertion_type=assertion.assertion_type,
+                normalized_content=assertion.normalized_content,
+                snapshot=assertion.snapshot,
+                actor=assertion.actor,
+                reason=assertion.reason,
+                occurred_at=assertion.occurred_at,
+                evidence_id=assertion.evidence_id,
+                imported_baseline=assertion.imported_baseline,
+                schema_version=assertion.schema_version,
+            )
+        )
+        await _flush(self.session)
+
+    async def list(
+        self, subject: SubjectRef, logical_memory_id: UUID
+    ) -> Sequence[MemoryAssertion]:
+        pk = await _subject_pk(self.session, subject)
+        if pk is None:
+            return []
+        rows = (
+            await self.session.scalars(
+                select(MemoryAssertionRow)
+                .where(
+                    MemoryAssertionRow.subject_pk == pk,
+                    MemoryAssertionRow.logical_memory_id == logical_memory_id,
+                )
+                .order_by(
+                    MemoryAssertionRow.revision,
+                    MemoryAssertionRow.occurred_at,
+                    MemoryAssertionRow.id,
+                )
+            )
+        ).all()
+        return [_memory_assertion(row, subject) for row in rows]
+
+    async def list_all(self, subject: SubjectRef) -> Sequence[MemoryAssertion]:
+        pk = await _subject_pk(self.session, subject)
+        if pk is None:
+            return []
+        rows = (
+            await self.session.scalars(
+                select(MemoryAssertionRow)
+                .where(MemoryAssertionRow.subject_pk == pk)
+                .order_by(
+                    MemoryAssertionRow.logical_memory_id,
+                    MemoryAssertionRow.revision,
+                    MemoryAssertionRow.occurred_at,
+                    MemoryAssertionRow.id,
+                )
+            )
+        ).all()
+        return [_memory_assertion(row, subject) for row in rows]
 
 
 class SQLAlchemyFeatureRepository(FeatureRepository):

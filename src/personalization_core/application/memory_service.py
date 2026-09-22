@@ -66,6 +66,10 @@ from .dto import (
     MemoryPage,
     MemoryPatchInput,
 )
+from .memory_projection_service import (
+    append_memory_assertion,
+    ensure_assertion_evidence,
+)
 from .subject_service import SubjectService
 
 _DEFAULT_STATES = frozenset(
@@ -189,6 +193,15 @@ class MemoryService:
                     evidence_count=1 if evidence is not None else 0,
                     now=now,
                 )
+                evidence = evidence or await ensure_assertion_evidence(
+                    uow,
+                    subject,
+                    memory,
+                    revision=memory.revision,
+                    assertion_type="explicit_create",
+                    actor=input.actor,
+                    occurred_at=now,
+                )
                 if existing is not None:
                     transition_result = supersede_memory(
                         existing,
@@ -197,6 +210,14 @@ class MemoryService:
                         actor=input.actor,
                         reason=input.reason,
                         now=now,
+                    )
+                    await append_memory_assertion(
+                        uow,
+                        transition_result.memory,
+                        actor=input.actor,
+                        reason=input.reason,
+                        assertion_type="explicit_supersede",
+                        occurred_at=now,
                     )
                     await uow.memories.update(
                         subject, transition_result.memory, existing.revision
@@ -208,9 +229,17 @@ class MemoryService:
                         reason=input.reason,
                         transition=transition_result.transition.transition,
                     )
+                await append_memory_assertion(
+                    uow,
+                    memory,
+                    actor=input.actor,
+                    reason=input.reason,
+                    assertion_type="explicit_create",
+                    occurred_at=now,
+                    evidence=evidence,
+                )
                 await uow.memories.add(subject, memory)
-                if evidence is not None:
-                    await uow.memories.bind_evidence(subject, memory.id, evidence.id)
+                await uow.memories.bind_evidence(subject, memory.id, evidence.id)
                 await self._record_revision(
                     uow, memory, actor=input.actor, reason=input.reason
                 )
@@ -329,7 +358,26 @@ class MemoryService:
                     "updated_at": self._clock.now(),
                 }
             )
+            evidence = await ensure_assertion_evidence(
+                uow,
+                subject,
+                updated,
+                revision=updated.revision,
+                assertion_type="explicit_patch",
+                actor=patch.actor,
+                occurred_at=updated.updated_at,
+            )
+            await append_memory_assertion(
+                uow,
+                updated,
+                actor=patch.actor,
+                reason=patch.reason,
+                assertion_type="explicit_patch",
+                occurred_at=updated.updated_at,
+                evidence=evidence,
+            )
             await uow.memories.update(subject, updated, patch.expected_revision)
+            await uow.memories.bind_evidence(subject, updated.id, evidence.id)
             await self._record_revision(
                 uow, updated, actor=patch.actor, reason=patch.reason
             )
@@ -542,6 +590,15 @@ class MemoryService:
                         evidence_count=1,
                         now=self._clock.now(),
                     )
+                    await append_memory_assertion(
+                        uow,
+                        memory,
+                        actor=actor,
+                        reason=reason,
+                        assertion_type="inferred_extraction",
+                        occurred_at=memory.updated_at,
+                        evidence=evidence,
+                    )
                     await uow.memories.add(subject, memory)
                     await uow.memories.bind_evidence(subject, memory.id, evidence.id)
                     await self._record_revision(uow, memory, actor=actor, reason=reason)
@@ -697,6 +754,15 @@ class MemoryService:
             }
         )
         updated = MemoryRecord.model_validate(updated.model_dump())
+        await append_memory_assertion(
+            uow,
+            updated,
+            actor=actor,
+            reason=reason,
+            assertion_type="evidence_merge",
+            occurred_at=updated.updated_at,
+            evidence=evidence,
+        )
         await uow.memories.update(subject, updated, memory.revision)
         await self._record_revision(uow, updated, actor=actor, reason=reason)
         return updated
@@ -733,6 +799,15 @@ class MemoryService:
             }
         )
         updated = MemoryRecord.model_validate(updated.model_dump())
+        await append_memory_assertion(
+            uow,
+            updated,
+            actor=actor,
+            reason=reason,
+            assertion_type="inferred_merge",
+            occurred_at=updated.updated_at,
+            evidence=evidence,
+        )
         await uow.memories.update(subject, updated, existing.revision)
         await self._record_revision(uow, updated, actor=actor, reason=reason)
         return updated
@@ -745,11 +820,30 @@ class MemoryService:
         actor: str,
         reason: str,
     ) -> None:
+        evidence = await ensure_assertion_evidence(
+            uow,
+            subject,
+            result.memory,
+            revision=result.memory.revision,
+            assertion_type=result.transition.transition.value,
+            actor=actor,
+            occurred_at=result.transition.occurred_at,
+        )
+        await append_memory_assertion(
+            uow,
+            result.memory,
+            actor=actor,
+            reason=reason,
+            assertion_type=result.transition.transition.value,
+            occurred_at=result.transition.occurred_at,
+            evidence=evidence,
+        )
         await uow.memories.update(
             subject,
             result.memory,
             result.transition.previous_revision,
         )
+        await uow.memories.bind_evidence(subject, result.memory.id, evidence.id)
         await self._record_revision(
             uow,
             result.memory,

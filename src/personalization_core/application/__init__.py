@@ -10,6 +10,8 @@ from .dto import (
     FeatureProcessingOptions,
     FeatureProcessingResult,
     FeatureRebuildResult,
+    MemoryConsolidationResult,
+    MemoryProjectionResult,
     ProfileRefreshOptions,
 )
 from .event_service import EventService
@@ -37,6 +39,8 @@ from .input_mapping import (
     SubjectScopeMapping,
     map_input,
 )
+from .memory_consolidation_service import MemoryConsolidationService
+from .memory_projection_service import MemoryProjectionService, RebuildMemoryService
 from .profile_service import ProfileService
 from .rebuild_service import FeatureRebuildService, RebuildService
 from .subject_service import SubjectService
@@ -57,6 +61,11 @@ __all__ = [
     "FeatureGovernanceDecision",
     "FeatureService",
     "FeatureRebuildResult",
+    "MemoryConsolidationResult",
+    "MemoryProjectionResult",
+    "MemoryConsolidationService",
+    "MemoryProjectionService",
+    "RebuildMemoryService",
     "FeatureRebuildService",
     "InferencePipelineConfig",
     "InputMappingConfig",

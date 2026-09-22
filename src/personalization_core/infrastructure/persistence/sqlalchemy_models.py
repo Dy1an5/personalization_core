@@ -6,6 +6,7 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     Float,
@@ -238,6 +239,11 @@ class MemoryRow(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
     deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    producer_name: Mapped[str | None] = mapped_column(String(100))
+    producer_version: Mapped[str | None] = mapped_column(String(100))
+    source_feature_keys: Mapped[list[Any]] = mapped_column(
+        JSONType(), nullable=False, default=list
+    )
 
 
 class MemoryEvidenceRow(Base):
@@ -266,6 +272,31 @@ class MemoryRevisionRow(Base):
     reason: Mapped[str] = mapped_column(String(500), nullable=False)
     transition: Mapped[str | None] = mapped_column(String(30))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+
+class MemoryAssertionRow(Base):
+    __tablename__ = "memory_assertions"
+    __table_args__ = (
+        UniqueConstraint("logical_memory_id", "revision"),
+        ForeignKeyConstraint(["subject_pk"], ["subjects.id"], ondelete="CASCADE"),
+        ForeignKeyConstraint(["evidence_id"], ["evidence.id"], ondelete="NO ACTION"),
+    )
+
+    id: Mapped[UUID] = mapped_column(UUIDType(), primary_key=True)
+    subject_pk: Mapped[UUID] = mapped_column(UUIDType(), nullable=False)
+    logical_memory_id: Mapped[UUID] = mapped_column(UUIDType(), nullable=False)
+    revision: Mapped[int] = mapped_column(Integer(), nullable=False)
+    assertion_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    normalized_content: Mapped[str] = mapped_column(Text(), nullable=False)
+    snapshot: Mapped[dict[str, Any]] = mapped_column(JSONType(), nullable=False)
+    actor: Mapped[str] = mapped_column(String(200), nullable=False)
+    reason: Mapped[str] = mapped_column(String(500), nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    evidence_id: Mapped[UUID] = mapped_column(UUIDType(), nullable=False)
+    imported_baseline: Mapped[bool] = mapped_column(
+        Boolean(), nullable=False, default=False
+    )
+    schema_version: Mapped[str] = mapped_column(String(30), nullable=False)
 
 
 class FeatureObservationRow(Base):
