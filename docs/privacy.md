@@ -91,3 +91,23 @@ includes these records only after the normal full-scope authorization; purge
 deletes Subject-owned Jobs, assertions, observations, states, memories,
 profiles, and index entries in the same privacy boundary, leaving only the
 minimal purge audit row.
+
+## v0.4 Context and Candidate handoff
+
+Building Context writes nothing. It performs scoped reads, then emits one
+`context.resolve` audit row whose metadata is a fixed whitelist of versions,
+counters, flags, `query_hash`, `query_length`, and `request_digest`; the query
+text itself is never stored or logged. The only Context metric is
+`context_builds_total{status,truncated}`, so no label can carry user text.
+`ContextAnalysisInput`, `Candidate`, and `CandidateSet` are frozen, data-only
+values: they have no `apply`, `record`, `persist`, or `write_back` method, no
+table, and no route. Candidates stay on the caller's side and never enter a
+`context:resolve` request, a Job payload, or an export.
+
+Subject export therefore contains the Subject's own Events, Evidence, Memories,
+observations, states, and snapshots — including their body text, which is the
+point of portability — but no Context build, query, or candidate artifact. A
+model answer changes Core only when the caller explicitly ingests it as a new
+Event or Memory with its own provenance. See
+[`context-llm-boundary.md`](context-llm-boundary.md) for the full boundary and
+the tests that pin it.
