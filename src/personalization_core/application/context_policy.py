@@ -108,6 +108,7 @@ class ContextPolicyInput:
     retrieval: Mapping[UUID, RetrievalSignal] = field(
         default_factory=dict[UUID, RetrievalSignal]
     )
+    retrieval_matched: frozenset[UUID] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -151,7 +152,6 @@ class _Entry:
     """One selectable unit: a raw v0.3 item plus its optional compact mirror."""
 
     cost: int
-    evidence: tuple[UUID, ...]
     raw: object
     compact: object | None = None
 
@@ -217,8 +217,35 @@ class ContextPolicy:
             structured_interests=interests,
             conflicts=conflicts,
             structured_conflicts=structured_conflicts,
-            memories=tuple(hit for hit in hits if hit.memory.id not in hard_ids),
+            memories=tuple(
+                hit
+                for hit in hits
+                if hit.memory.id not in hard_ids
+                and (
+                    request.retrieval_matched is None
+                    or hit.memory.id in request.retrieval_matched
+                )
+            ),
         )
+
+    def evidence_ids(self, selection: ContextSelection) -> tuple[UUID, ...]:
+        """The evidence closure of exactly the emitted items (§7.4)."""
+
+        found: set[UUID] = set()
+        for item in [
+            *selection.structured_constraints,
+            *selection.explicit_preferences,
+            *selection.inferred_preferences,
+            *selection.structured_interests,
+            *selection.structured_conflicts,
+            *selection.conflicts,
+        ]:
+            found.update(_evidence_of(item))
+        for state in [*selection.recent_interests, *selection.long_term_interests]:
+            found.update(state.evidence_ids)
+        for hit in selection.memories:
+            found.update(hit.evidence_ids)
+        return tuple(sorted(found, key=str))
 
     # --- budget ------------------------------------------------------------------
 
@@ -288,14 +315,10 @@ class ContextPolicy:
                 for section in _SELECTION_ORDER
             },
         )
-        evidence: set[UUID] = set()
-        for entries in selected.values():
-            for entry in entries:
-                evidence.update(entry.evidence)
         return ContextBudget(
             selection=chosen_selection,
             truncation=truncation,
-            evidence_ids=tuple(sorted(evidence, key=str)),
+            evidence_ids=self.evidence_ids(chosen_selection),
         )
 
     def _entry_groups(
@@ -315,11 +338,9 @@ class ContextPolicy:
 
         def entry(item: object, compact: object | None) -> _Entry:
             cost = estimator.estimate_context_item(item)
-            evidence = _evidence_of(item)
             if compact is not None:
                 cost += estimator.estimate_context_item(compact)
-                evidence = evidence or _evidence_of(compact)
-            return _Entry(cost=cost, evidence=evidence, raw=item, compact=compact)
+            return _Entry(cost=cost, raw=item, compact=compact)
 
         return {
             ContextSection.HARD_CONSTRAINTS: [

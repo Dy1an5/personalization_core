@@ -27,10 +27,8 @@ from personalization_core.domain.errors import (
     SubjectDeletedError,
     SubjectNotFoundError,
 )
-from personalization_core.domain.features import FeatureState
 from personalization_core.domain.identifiers import SubjectRef
 from personalization_core.domain.memory import MemoryRecord, is_memory_effective
-from personalization_core.domain.profile import PreferenceConflict
 from personalization_core.domain.types import UtcDatetime
 from personalization_core.ports.audit_sink import AuditEvent, AuditSink
 from personalization_core.ports.clock import Clock
@@ -46,7 +44,12 @@ from personalization_core.ports.reranker import RerankCandidate, Reranker
 from personalization_core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from personalization_core.ports.vector_index import VectorDocument, VectorIndex
 
-from .context_policy import ContextPolicy, ContextPolicyInput, RetrievalSignal
+from .context_policy import (
+    ContextPolicy,
+    ContextPolicyInput,
+    ContextSelection,
+    RetrievalSignal,
+)
 from .dto import PreferenceExplanation
 from .subject_service import SubjectService
 
@@ -256,10 +259,6 @@ class ContextService:
                     )
                 }
 
-                memory_by_id = {
-                    memory_id: memory_by_id[memory_id] for memory_id in candidates
-                }
-
             # Re-load every indexed hit through the authoritative, subject-scoped
             # repository.  This also protects against stale index entries.
             for memory_id in list(candidates):
@@ -314,6 +313,7 @@ class ContextService:
                         )
                         for memory_id, candidate in candidates.items()
                     },
+                    retrieval_matched=frozenset(candidates),
                 )
             )
             hard_memories = selection.hard_constraints
@@ -322,14 +322,19 @@ class ContextService:
                 hard_memories,
                 request.token_budget,
             )
-            evidence_ids = self._bundle_evidence_ids(
-                hard_memories,
-                selected_hits,
-                selection.recent_interests,
-                selection.long_term_interests,
-                selection.conflicts,
-                evidence_by_memory,
+            truncated_selection = ContextSelection(
+                hard_constraints=hard_memories,
+                structured_constraints=selection.structured_constraints,
+                explicit_preferences=selection.explicit_preferences,
+                inferred_preferences=selection.inferred_preferences,
+                recent_interests=selection.recent_interests,
+                long_term_interests=selection.long_term_interests,
+                structured_interests=selection.structured_interests,
+                conflicts=selection.conflicts,
+                structured_conflicts=selection.structured_conflicts,
+                memories=tuple(selected_hits),
             )
+            evidence_ids = list(self._policy.evidence_ids(truncated_selection))
             estimated_tokens = self._estimate_bundle_tokens(
                 hard_memories,
                 selected_hits,
@@ -343,6 +348,11 @@ class ContextService:
                 recent_interests=list(selection.recent_interests),
                 long_term_interests=list(selection.long_term_interests),
                 conflicts=list(selection.conflicts),
+                structured_constraints=list(selection.structured_constraints),
+                explicit_preferences=list(selection.explicit_preferences),
+                inferred_preferences=list(selection.inferred_preferences),
+                structured_interests=list(selection.structured_interests),
+                structured_conflicts=list(selection.structured_conflicts),
                 evidence_ids=evidence_ids,
                 estimated_tokens=estimated_tokens,
                 truncated=truncated,
@@ -615,27 +625,6 @@ class ContextService:
         return sum(
             ContextService._estimate_memory_tokens(memory) for memory in hard
         ) + sum(ContextService._estimate_memory_tokens(hit.memory) for hit in memories)
-
-    @staticmethod
-    def _bundle_evidence_ids(
-        hard: Sequence[MemoryRecord],
-        memories: Sequence[MemorySearchHit],
-        recent: Sequence[FeatureState],
-        long_term: Sequence[FeatureState],
-        conflicts: Sequence[PreferenceConflict],
-        evidence_by_memory: dict[UUID, list[UUID]],
-    ) -> list[UUID]:
-        evidence: set[UUID] = set()
-        for memory in hard:
-            evidence.update(evidence_by_memory.get(memory.id, []))
-        for hit in memories:
-            evidence.update(hit.evidence_ids)
-        for state in [*recent, *long_term]:
-            evidence.update(state.evidence_ids)
-        for conflict in conflicts:
-            for reference in conflict.evidence_refs:
-                evidence.add(UUID(str(reference).split(":", 1)[1]))
-        return sorted(evidence, key=str)
 
 
 class _Candidate:

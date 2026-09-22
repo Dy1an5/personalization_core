@@ -14,8 +14,8 @@ from personalization_core.application.context_policy import (
     RetrievalSignal,
 )
 from personalization_core.domain.context import (
-    ContextSource,
     ContextSection,
+    ContextSource,
     ContextTruncationReason,
 )
 from personalization_core.domain.enums import MemoryKind, MemoryScope
