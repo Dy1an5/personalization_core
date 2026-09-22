@@ -48,6 +48,8 @@ class ServerError(HTTPError):
 
 
 class SDKInvalidArgumentError(HTTPError):
+    """Remote INVALID_ARGUMENT, matching Embedded InvalidArgumentError."""
+
     pass
 
 
@@ -56,14 +58,20 @@ class SDKUnauthenticatedError(HTTPError):
 
 
 class SDKTenantScopeViolationError(HTTPError):
+    """Remote TENANT_SCOPE_VIOLATION, matching the Domain error code."""
+
     pass
 
 
 class SDKNotFoundError(HTTPError):
+    """Remote not-found error; inspect ``code`` for Entity vs Subject."""
+
     pass
 
 
 class SDKSubjectDeletedError(HTTPError):
+    """Remote SUBJECT_DELETED, matching Embedded SubjectDeletedError."""
+
     pass
 
 
@@ -72,6 +80,8 @@ class SDKRevisionConflictError(HTTPError):
 
 
 class SDKIdempotencyConflictError(HTTPError):
+    """Remote IDEMPOTENCY_CONFLICT, matching Embedded conflict semantics."""
+
     pass
 
 

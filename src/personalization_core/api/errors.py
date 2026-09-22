@@ -39,6 +39,17 @@ ERROR_STATUS: Mapping[ErrorCode, int] = {
     ErrorCode.PURGE_CONFIRMATION_REQUIRED: 400,
 }
 
+# Event ingestion relies on these stable mappings across Embedded, HTTP, and SDK
+# entry points. The SDK keeps the original error code while selecting a typed
+# exception for the same HTTP status/envelope.
+EVENT_INGESTION_ERROR_STATUS: Mapping[ErrorCode, int] = {
+    ErrorCode.INVALID_ARGUMENT: ERROR_STATUS[ErrorCode.INVALID_ARGUMENT],
+    ErrorCode.ENTITY_NOT_FOUND: ERROR_STATUS[ErrorCode.ENTITY_NOT_FOUND],
+    ErrorCode.SUBJECT_DELETED: ERROR_STATUS[ErrorCode.SUBJECT_DELETED],
+    ErrorCode.IDEMPOTENCY_CONFLICT: ERROR_STATUS[ErrorCode.IDEMPOTENCY_CONFLICT],
+    ErrorCode.TENANT_SCOPE_VIOLATION: ERROR_STATUS[ErrorCode.TENANT_SCOPE_VIOLATION],
+}
+
 REQUEST_TOO_LARGE = "REQUEST_TOO_LARGE"
 UNAUTHENTICATED = "UNAUTHENTICATED"
 

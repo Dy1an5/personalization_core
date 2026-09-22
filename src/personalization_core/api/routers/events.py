@@ -31,6 +31,8 @@ async def ingest_event(
     body: EventRequest,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ):
+    """Validate the HTTP idempotency header, then use EventService semantics."""
+
     if not idempotency_key or idempotency_key != body.event.idempotency_key:
         raise InvalidArgumentError("Idempotency-Key must match event.idempotency_key")
     runtime = get_runtime(request)

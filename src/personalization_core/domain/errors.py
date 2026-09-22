@@ -38,6 +38,8 @@ class DomainError(Exception):
 
 
 class InvalidArgumentError(DomainError):
+    """The input cannot be accepted by the current application contract."""
+
     code = ErrorCode.INVALID_ARGUMENT
 
 
@@ -46,10 +48,14 @@ class SubjectNotFoundError(DomainError):
 
 
 class SubjectDeletedError(DomainError):
+    """The requested Subject exists but no longer accepts normal operations."""
+
     code = ErrorCode.SUBJECT_DELETED
 
 
 class EntityNotFoundError(DomainError):
+    """An Event Entity reference is missing or deleted in the current scope."""
+
     code = ErrorCode.ENTITY_NOT_FOUND
 
 
@@ -88,10 +94,14 @@ class RevisionConflictError(DomainError):
 
 
 class IdempotencyConflictError(DomainError):
+    """An idempotency key was reused with different Event content."""
+
     code = ErrorCode.IDEMPOTENCY_CONFLICT
 
 
 class TenantScopeViolationError(DomainError):
+    """The requested object does not belong to the complete SubjectRef scope."""
+
     code = ErrorCode.TENANT_SCOPE_VIOLATION
 
 

@@ -55,6 +55,21 @@ Errors have the shape:
 {"error": {"code": "INVALID_ARGUMENT", "message": "...", "details": {}}, "request_id": "..."}
 ```
 
+Event ingestion uses the following stable error mapping in all entry points:
+
+| Condition | Domain/Application | HTTP | Remote SDK |
+| --- | --- | --- | --- |
+| malformed input or header | `INVALID_ARGUMENT` | 400 | `SDKInvalidArgumentError` |
+| missing/deleted Entity | `ENTITY_NOT_FOUND` | 404 | `SDKNotFoundError` (`code` preserved) |
+| cross-tenant/namespace/subject reference | `TENANT_SCOPE_VIOLATION` | 403 | `SDKTenantScopeViolationError` |
+| reused key with changed Event content | `IDEMPOTENCY_CONFLICT` | 409 | `SDKIdempotencyConflictError` |
+| deleted Subject | `SUBJECT_DELETED` | 410 | `SDKSubjectDeletedError` |
+
+An idempotent replay is successful: it returns `status="replayed"` with HTTP 200;
+a newly persisted Event returns `status="created"` with HTTP 201. Error messages
+contain only the requested operation and stable code, not another tenant's data or
+the complete submitted payload.
+
 `DELETE /subjects/{subject_id}` is a soft delete. Purge requires a short-lived token
 from `POST /subjects/{subject_id}:purge-token` and is irreversible. The complete
 privacy contract is documented in `privacy.md`.
