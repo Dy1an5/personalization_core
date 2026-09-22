@@ -8,8 +8,8 @@ from personalization_core.api.app import create_app
 from personalization_core.api.auth import TokenAuthenticator
 from personalization_core.sdk.async_client import PersonalizationEngine
 
-
 BASELINE = Path(__file__).parents[2] / "docs" / "openapi-0.1.0.json"
+V040_SNAPSHOT = Path(__file__).parents[2] / "docs" / "openapi-0.4.0.json"
 
 
 def _operations(spec: dict[str, object]) -> dict[str, set[str]]:
@@ -49,3 +49,14 @@ def test_openapi_release_baseline_has_no_breaking_operation_removals() -> None:
         assert methods <= actual[path], (
             f"removed OpenAPI operation: {path} {methods - actual[path]}"
         )
+
+
+def test_committed_v040_snapshot_matches_the_current_app() -> None:
+    snapshot = json.loads(V040_SNAPSHOT.read_text(encoding="utf-8"))
+    current = _current_openapi()
+
+    assert _operations(snapshot) == _operations(current)
+    snapshot_components = cast(dict[str, object], snapshot["components"])
+    current_components = cast(dict[str, object], current["components"])
+    assert snapshot_components["schemas"] == current_components["schemas"]
+    assert snapshot["openapi"] == current["openapi"]

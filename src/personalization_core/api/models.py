@@ -171,6 +171,7 @@ class ProfileRefreshRequest(ApiModel):
 class ContextResolveRequest(ApiModel):
     """Structured Context selectors; no natural-language recommendation output."""
 
+    policy_version: NonEmptyApiString | None = None
     query: ContextQuery | None = None
     use_case: NonEmptyApiString | None = None
     topic: NonEmptyApiString | None = None
@@ -181,8 +182,18 @@ class ContextResolveRequest(ApiModel):
     long_term_limit: int = Field(default=10, ge=1, le=200)
     include_inferred: bool = False
 
+    @field_validator("as_of")
+    @classmethod
+    def require_aware_as_of(cls, value: datetime | None) -> datetime | None:
+        # The Domain timestamp type is UTC-normalised; a naive wall-clock value would
+        # otherwise fail inside the use case and surface as a 500 instead of a 400.
+        if value is not None and value.tzinfo is None:
+            raise ValueError("as_of must be timezone-aware")
+        return value
+
     def to_domain(self, subject: Any) -> ContextRequest:
-        return ContextRequest.model_validate({"subject": subject, **self.model_dump()})
+        payload = self.model_dump(exclude_none=True)
+        return ContextRequest.model_validate({"subject": subject, **payload})
 
 
 class PurgeRequest(ApiModel):
