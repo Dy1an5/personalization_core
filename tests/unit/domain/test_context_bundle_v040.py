@@ -198,6 +198,7 @@ def preference_item(
 def interest_item(
     horizon: ContextInterestHorizon = ContextInterestHorizon.RECENT,
     value_key: str = "python",
+    feature_state_key: str = FEATURE_KEY,
 ) -> ContextInterest:
     return ContextInterest.model_validate(
         {
@@ -208,7 +209,7 @@ def interest_item(
             "horizon_score": -0.6,
             "score": -0.3,
             "confidence": 0.5,
-            "feature_state_key": FEATURE_KEY,
+            "feature_state_key": feature_state_key,
             "aggregator_name": "frequency",
             "provenance": prov(ContextItemSource.FEATURE_STATE, [BEHAVIOR_EVIDENCE]),
         }
@@ -399,7 +400,7 @@ def test_bundle_rejects_duplicate_or_unattributable_entries() -> None:
         full_bundle(structured_constraints=[constraint_item(4)])
     with pytest.raises(ValidationError, match="repeat a preference coordinate"):
         full_bundle(explicit_preferences=[preference_item(), preference_item()])
-    with pytest.raises(ValidationError, match="repeat a horizon key"):
+    with pytest.raises(ValidationError, match="repeat a FeatureState"):
         full_bundle(
             structured_interests=[
                 interest_item(),
@@ -407,7 +408,13 @@ def test_bundle_rejects_duplicate_or_unattributable_entries() -> None:
             ]
         )
     with pytest.raises(ValidationError, match="match its horizon FeatureState"):
-        full_bundle(structured_interests=[interest_item(value_key="absent")])
+        full_bundle(
+            structured_interests=[
+                interest_item(
+                    feature_state_key='["topic","python","other","1.0","p","1"]'
+                )
+            ]
+        )
     with pytest.raises(ValidationError, match="repeat a coordinate"):
         full_bundle(structured_conflicts=[conflict_item(), conflict_item()])
     with pytest.raises(ValidationError, match="also be emitted as a raw conflict"):

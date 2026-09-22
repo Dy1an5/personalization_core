@@ -117,6 +117,11 @@ string enums. JSON field names are lower-case snake_case; timestamps are RFC 333
   `long_term_score` of its own horizon), `score` (ranking contribution
   `horizon_score * confidence`, sign preserved, validated against both inputs),
   `confidence`, `feature_state_key`, `aggregator_name`, `provenance`.
+  `feature_state_key` is the identity of an interest: one Subject can hold several
+  FeatureStates for the same `(dimension, value_key)` under different aggregators or
+  algorithm/pipeline versions, so `structured_interests` is unique per
+  `(horizon, feature_state_key)` and each compact view must match a FeatureState that is
+  actually emitted in the matching raw horizon list.
 - `ContextConflict`: `dimension`, `value_key`, memory side
   (`memory_ids`, `memory_polarity`, `memory_confidence`, `memory_evidence_refs`), behaviour side
   (`feature_state_key`, `behavior_polarity`, `behavior_score`, `behavior_evidence_refs`),

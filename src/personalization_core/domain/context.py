@@ -4,7 +4,6 @@ import hashlib
 import json
 import math
 import re
-from collections.abc import Sequence
 from enum import StrEnum
 from typing import Annotated, cast
 from uuid import UUID
@@ -22,7 +21,11 @@ from .enums import (
 from .features import FeatureState
 from .identifiers import SubjectRef
 from .memory import MemoryRecord
-from .profile import EvidenceReference, PreferenceConflict
+from .profile import (
+    EvidenceReference,
+    PreferenceConflict,
+    feature_state_key,
+)
 from .types import JsonValue, NonEmptyString, UtcDatetime
 
 ContextScore = Annotated[float, Field(ge=-1.0, le=1.0, allow_inf_nan=False)]
@@ -605,17 +608,20 @@ class ContextBundle(StrictFrozenDomainModel):
             if len(set(coordinates)) != len(coordinates):
                 raise ValueError(f"{field} must not repeat a preference coordinate")
         interest_keys = [
-            (item.horizon, item.dimension, item.value_key)
-            for item in self.structured_interests
+            (item.horizon, item.feature_state_key) for item in self.structured_interests
         ]
         if len(set(interest_keys)) != len(interest_keys):
-            raise ValueError("structured_interests must not repeat a horizon key")
-        raw_interest_coordinates = {
-            ContextInterestHorizon.RECENT: _coordinates(self.recent_interests),
-            ContextInterestHorizon.LONG_TERM: _coordinates(self.long_term_interests),
+            raise ValueError("structured_interests must not repeat a FeatureState")
+        raw_interest_keys = {
+            ContextInterestHorizon.RECENT: {
+                feature_state_key(state) for state in self.recent_interests
+            },
+            ContextInterestHorizon.LONG_TERM: {
+                feature_state_key(state) for state in self.long_term_interests
+            },
         }
-        for horizon, dimension, value_key in interest_keys:
-            if (dimension, value_key) not in raw_interest_coordinates[horizon]:
+        for horizon, key in interest_keys:
+            if key not in raw_interest_keys[horizon]:
                 raise ValueError(
                     "every structured interest must match its horizon FeatureState"
                 )
@@ -683,10 +689,6 @@ class ContextBundle(StrictFrozenDomainModel):
                 raise ValueError("hard constraints may never be omitted")
             if truncation.sections[ContextSection.CONFLICTS].omitted:
                 raise ValueError("conflicts may never be omitted")
-
-
-def _coordinates(states: Sequence[FeatureState]) -> set[tuple[str, str]]:
-    return {(state.dimension, state.value_key) for state in states}
 
 
 def _evidence_uuid(reference: str) -> UUID:

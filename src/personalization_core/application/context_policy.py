@@ -332,7 +332,7 @@ class ContextPolicy:
             for item in selection.structured_conflicts
         }
         interests = {
-            (item.horizon, item.dimension, item.value_key): item
+            (item.horizon, item.feature_state_key): item
             for item in selection.structured_interests
         }
 
@@ -364,11 +364,7 @@ class ContextPolicy:
                 entry(
                     state,
                     interests.get(
-                        (
-                            ContextInterestHorizon.RECENT,
-                            state.dimension,
-                            state.value_key,
-                        )
+                        (ContextInterestHorizon.RECENT, feature_state_key(state))
                     ),
                 )
                 for state in selection.recent_interests
@@ -377,11 +373,7 @@ class ContextPolicy:
                 entry(
                     state,
                     interests.get(
-                        (
-                            ContextInterestHorizon.LONG_TERM,
-                            state.dimension,
-                            state.value_key,
-                        )
+                        (ContextInterestHorizon.LONG_TERM, feature_state_key(state))
                     ),
                 )
                 for state in selection.long_term_interests
