@@ -53,3 +53,8 @@ rules still apply. Keeping the payload in the caller's own storage is preferred.
 `Event` is field-frozen and append-only. Its nested JSON containers are currently
 ordinary dictionaries, so callers must also treat returned `properties` as
 read-only. Feature, Profile, and Context services never mutate those containers.
+
+The v0.2.0 ingestion matrix treats the Event as the fact boundary across
+Embedded, HTTP, Remote SDK, and declarative mapping. An accepted Event does not
+implicitly create a Feature, Profile, or preference; those are separate,
+versioned derived records.

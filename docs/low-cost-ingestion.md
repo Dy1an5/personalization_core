@@ -151,8 +151,8 @@ safe retry of the single-event POST.
 | Replay/conflict behavior | existing and verified | unify cross-entry response/error semantics in Step 1.3 |
 | Embedded, HTTP, Remote SDK entry locations | existing and verified | add cross-entry acceptance matrix in Phase 3/4 |
 | Raw/normalized/derived field ownership | frozen and verified | enforce across later mapper and entry-point Steps |
-| `GenericEventAdapter` | not implemented | Step 2.1 |
-| Declarative mapping schema and executor | not implemented | Steps 2.2 and 2.3 |
+| `GenericEventAdapter` | implemented and public | Step 2.1 |
+| Declarative mapping schema and executor | implemented and security-tested | Steps 2.2 and 2.3 |
 | Low-cost ingestion tutorial and migration guidance | not complete | Step 4.2 |
 
 ## Declarative mapping schema (Step 2.2)
@@ -182,6 +182,22 @@ structured error instead of writing data itself.
 
 This Step does not change runtime code, database models, migrations, Feature
 processing, Profile resolution, or Context algorithms.
+
+## v0.2.0 acceptance matrix (Step 4.1)
+
+The reusable matrix exercises the same generic scenarios across entry points:
+
+| Scenario | Embedded | HTTP | Remote SDK | Mapper |
+| --- | --- | --- | --- | --- |
+| minimum Event + Evidence | created | 201 created | async/sync DTO | normalized output |
+| replay and conflict | replayed / conflict | 200 / 409 | status and error preserved | same idempotency key |
+| Entity reference and scope | scoped `EntityRef` | route/auth scope | tenant + namespace headers | scope binding checked |
+| batch and ContextBundle | batch + structured context | batch + context route | batch + context DTO | mapper output enters EventService |
+
+An Event being stored only proves that a caller fact was accepted. It does not
+run a FeatureExtractor or create a long-term preference. Feature extraction is
+an explicit downstream operation, and any Feature/Profile/Context result remains
+rebuildable derived data with its own evidence and algorithm version.
 
 ## Field ownership boundary
 

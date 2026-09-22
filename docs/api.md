@@ -82,3 +82,8 @@ the same structured `ContextBundle` shape as Embedded Context operations.
 `DELETE /subjects/{subject_id}` is a soft delete. Purge requires a short-lived token
 from `POST /subjects/{subject_id}:purge-token` and is irreversible. The complete
 privacy contract is documented in `privacy.md`.
+
+The v0.2.0 cross-entry matrix is maintained in
+`tests/e2e/test_v020_ingestion_matrix.py`; it verifies that Embedded, HTTP,
+Remote SDK and optional mapping preserve the same created/replayed/conflict,
+scope, Evidence and structured Context semantics.
