@@ -405,7 +405,7 @@ class FeatureService:
                     pipeline_name=self._state_pipeline_name(pipeline),
                     pipeline_version=self._state_pipeline_version(pipeline),
                     updated_at=self._clock.now(),
-                    **state_draft.model_dump(),
+                    **state_draft.model_dump(exclude_none=True),
                 )
                 await uow.features.upsert_state(subject, state)
                 updated_count += 1

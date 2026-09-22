@@ -83,7 +83,7 @@ def pipeline(version: str, *extractors: str) -> InferencePipelineConfig:
         name="test-pipeline",
         version=version,
         extractors=tuple(PluginRef(name="topic", version=item) for item in extractors),
-        aggregators=(PluginRef(name="frequency", version="1.0"),),
+        aggregators=(PluginRef(name="frequency", version="2.0"),),
     )
 
 

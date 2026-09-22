@@ -30,6 +30,13 @@ class FeatureExtractor(VersionedPlugin, Protocol):
 
 
 class FeatureAggregator(VersionedPlugin, Protocol):
+    """Aggregate one exact dimension/value/pipeline observation group.
+
+    ``now`` is the caller-provided ``as_of`` instant. Implementations must not
+    read wall-clock time or combine observations from different pipeline
+    selections.
+    """
+
     dimension: str
 
     def aggregate(

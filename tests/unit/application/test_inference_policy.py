@@ -34,7 +34,7 @@ class Extractor:
 
 class OtherDimensionAggregator(FrequencyAggregator):
     name = "frequency"
-    version = "2.0"
+    version = "3.0"
 
 
 def test_default_pipeline_is_explicit_and_json_stable() -> None:
@@ -42,7 +42,7 @@ def test_default_pipeline_is_explicit_and_json_stable() -> None:
 
     assert config.extractors == ()
     assert [(ref.name, ref.version) for ref in config.aggregators] == [
-        ("frequency", "1.0"),
+        ("frequency", "2.0"),
         ("recency_decay", "1.0"),
     ]
     assert config.promotion == CandidatePromotionPolicy(
@@ -64,8 +64,8 @@ def test_default_pipeline_is_explicit_and_json_stable() -> None:
             "name": "default",
             "version": "1",
             "aggregators": [
-                {"name": "frequency", "version": "1.0"},
-                {"name": "frequency", "version": "1.0"},
+                {"name": "frequency", "version": "2.0"},
+                {"name": "frequency", "version": "2.0"},
             ],
         },
     ],
@@ -101,11 +101,11 @@ def test_registry_resolves_only_the_configured_exact_versions() -> None:
         name="default",
         version="0.3.0",
         extractors=(PluginRef(name="topic", version="1.0"),),
-        aggregators=(PluginRef(name="frequency", version="1.0"),),
+        aggregators=(PluginRef(name="frequency", version="2.0"),),
     )
 
     assert config.resolve_extractors(registry)[0].version == "1.0"
-    assert config.resolve_aggregators(registry, "topic")[0].version == "1.0"
+    assert config.resolve_aggregators(registry, "topic")[0].version == "2.0"
 
 
 def test_registry_reports_missing_duplicate_and_wrong_kind_structured_errors() -> None:
@@ -128,5 +128,5 @@ def test_registry_reports_missing_duplicate_and_wrong_kind_structured_errors() -
     assert wrong_kind.value.details["reason"] == "wrong_kind"
 
     with pytest.raises(InvalidArgumentError) as duplicate:
-        registry.get_aggregator("frequency", "1.0", "topic")
+        registry.get_aggregator("frequency", "2.0", "topic")
     assert duplicate.value.details["reason"] == "duplicate"

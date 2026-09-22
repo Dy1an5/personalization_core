@@ -157,6 +157,7 @@ class FeatureStateDraft(StrictFrozenDomainModel):
     long_term_score: Score
     short_term_score: Score
     confidence: Confidence
+    confidence_factors: FeatureConfidence | None = None
     positive_evidence_count: EvidenceCount
     negative_evidence_count: EvidenceCount
     neutral_evidence_count: EvidenceCount
@@ -166,6 +167,11 @@ class FeatureStateDraft(StrictFrozenDomainModel):
 
     @model_validator(mode="after")
     def validate_evidence(self) -> FeatureStateDraft:
+        if (
+            self.confidence_factors is not None
+            and self.confidence != self.confidence_factors.overall
+        ):
+            raise ValueError("confidence must equal confidence_factors.overall")
         if self.first_evidence_at > self.last_evidence_at:
             raise ValueError("first_evidence_at must not exceed last_evidence_at")
         if self.evidence_count == 0:
@@ -186,7 +192,7 @@ class FeatureStateDraft(StrictFrozenDomainModel):
 class FeatureState(FeatureStateDraft):
     subject: SubjectRef
     status: FeatureStateStatus = FeatureStateStatus.CANDIDATE
-    confidence_factors: FeatureConfidence
+    confidence_factors: FeatureConfidence | None = Field(...)
     as_of: UtcDatetime
     valid_from: UtcDatetime | None = None
     valid_until: UtcDatetime | None = None
@@ -234,6 +240,8 @@ class FeatureState(FeatureStateDraft):
 
     @model_validator(mode="after")
     def validate_state_semantics(self) -> FeatureState:
+        if self.confidence_factors is None:
+            raise ValueError("FeatureState requires confidence_factors")
         if self.confidence != self.confidence_factors.overall:
             raise ValueError("confidence must equal confidence_factors.overall")
 
