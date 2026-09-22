@@ -84,6 +84,21 @@ Register extractors with `FeatureExtractorRegistry`; use
 aggregators are desired. Names and versions must be stable, and changing their
 meaning requires a new version plus a rebuild.
 
+## v0.3 exact-version policy
+
+The selected pipeline records exact `(name, version)` refs for every Extractor
+and Aggregator. A worker rejects an unknown pipeline or a version mismatch;
+never silently substitute the latest plugin. A semantic change requires a new
+plugin version, deployment of that version, and a rebuild of the selected
+pipeline. Old observations remain available for audit and separate comparison;
+they are not mixed with the new version during aggregation.
+
+Provider-backed extraction is optional. A Provider may implement an Extractor
+or another port, but Core's deterministic Event→Observation path does not
+require a network, LLM, embedding service, or vendor benchmark. Mark external
+evaluation scenarios explicitly and keep provider payloads bounded and
+privacy-reviewed.
+
 Platform-specific values belong in adapter input models and generic JSON attributes,
 never in Core columns. Empty or malformed adapter inputs should be rejected before
 calling Core. Tests should verify DTO mapping, namespace isolation, idempotency, and

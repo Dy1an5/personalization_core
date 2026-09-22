@@ -154,3 +154,21 @@ used from an async function, notebook cell, ASGI handler, or any other thread
 with a running event loop; it raises
 `SyncClientInAsyncContextError` before creating a coroutine. Use
 `PersonalizationEngine` and `await` its operations in those contexts.
+
+## v0.3 rebuild Job
+
+For a durable derived rebuild, enqueue it and drain the embedded worker explicitly:
+
+```python
+accepted = await engine.enqueue_profile_rebuild(subject)
+while True:
+    result = await engine.run_pending_jobs(limit=20, worker_id="quickstart")
+    if result.claimed == 0:
+        break
+status = await engine.get_job(subject, accepted.id)
+profile = await engine.profiles.get_latest(subject)
+```
+
+The queue is at-least-once and handlers are idempotent. For a long-running local
+service use `start_job_worker()`/`stop_job_worker()`; do not treat a Job accepted
+response as a completed Profile.

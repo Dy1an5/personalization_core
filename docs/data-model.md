@@ -14,6 +14,8 @@ boundary.
 | `FeatureState` | long/short-term aggregate for dimension/value | rebuildable |
 | `ProfileSnapshot` | immutable resolved preference view | versioned |
 | `ContextBundle` | task-specific memory/profile retrieval result | ephemeral/audited |
+| `DurableJob` | persisted derivation request and lease state | state machine |
+| `MemoryAssertion` | replayable explicit Memory assertion and Evidence link | append-only |
 
 The public scope is the value object `SubjectRef(tenant_id, namespace, subject_id)`;
 the database adds an internal UUID subject primary key. Event idempotency is scoped
@@ -81,3 +83,16 @@ mix plugin versions. Rebuild replaces only the selected pipeline's derived
 projection; facts and historical observations remain. The detailed field,
 provenance, rebuild, and v0.2 compatibility rules are in
 [`inference-semantics.md`](inference-semantics.md).
+
+## v0.3 durable derivation records
+
+`DurableJob` is scoped by the internal Subject row and stores `kind`, canonical
+payload digest, pipeline name/version, attempts, lease/fencing fields, retry
+availability, terminal status and a sanitized error code. It is not a user
+message queue and its payload must not contain Memory content or Evidence
+excerpts. `MemoryAssertion` preserves the normalized assertion snapshot, actor,
+reason, revision and bounded Evidence reference so explicit Memory projections
+can be replayed. Both records are covered by export/purge scope rules.
+
+The six migration steps and old-row defaults are documented in
+[`migration-compatibility-0.3.0.md`](migration-compatibility-0.3.0.md).

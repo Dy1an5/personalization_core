@@ -75,3 +75,19 @@ and hashed or length-only diagnostics. Raw Memory content, context query text,
 credentials, bearer tokens, and complete conversation history are not sent by
 Core's audit path. Provider adapters remain responsible for their own retention
 and deletion agreements.
+
+## v0.3 Jobs and inference provenance
+
+Durable Job payloads are limited to stable IDs, Job kind, pipeline name/version,
+and bounded time/range parameters. They must not contain Event properties,
+Memory content, context queries, Evidence excerpts, bearer tokens, or provider
+credentials. Job logs and metrics should use scope digests, kind, status,
+attempt count, latency, and sanitized error codes.
+
+Inference provenance stores plugin/algorithm versions and Evidence IDs rather
+than copying source text. Explicit Memory assertions retain only the normalized
+assertion snapshot and the bounded Evidence reference needed for replay. Export
+includes these records only after the normal full-scope authorization; purge
+deletes Subject-owned Jobs, assertions, observations, states, memories,
+profiles, and index entries in the same privacy boundary, leaving only the
+minimal purge audit row.

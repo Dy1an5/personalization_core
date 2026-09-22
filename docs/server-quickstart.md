@@ -8,6 +8,9 @@ uv sync --extra postgres
 export DATABASE_URL='postgresql+asyncpg://user:password@localhost:5432/personalization'
 export API_KEY='local-development-key'
 export API_TENANT_ID='demo-tenant'
+export RUN_JOB_WORKER=1
+export JOB_WORKER_BATCH_SIZE=20
+export JOB_WORKER_POLL_INTERVAL=1.0
 uv run uvicorn 'personalization_core.api.server:create_server_app' --factory --port 8080
 ```
 
@@ -37,3 +40,19 @@ curl -X POST http://localhost:8080/v1/subjects/user-1/context:resolve \
 
 For local development the embedded SQLite quickstart is simpler. Production
 deployments should provide a real authenticator and rotate tokens outside Core.
+
+`RUN_JOB_WORKER=1` starts the lifecycle worker. Without it, the API still
+accepts rebuild Jobs, but a separately managed worker or another process must
+drain the shared PostgreSQL queue. A rebuild is submitted and polled as follows:
+
+```bash
+curl -X POST http://localhost:8080/v1/subjects/user-1/profiles:rebuild \
+  -H 'Authorization: Bearer local-development-key' -H 'X-Namespace: demo' \
+  -H 'Content-Type: application/json' -d '{"horizon":"long_term"}'
+
+curl http://localhost:8080/v1/subjects/user-1/jobs/JOB_UUID \
+  -H 'Authorization: Bearer local-development-key' -H 'X-Namespace: demo'
+```
+
+The Job status is scoped by tenant, namespace, and subject; `dead_letter` requires
+operator handling and is not a successful profile result.

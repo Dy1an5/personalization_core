@@ -31,6 +31,13 @@ rebuildable. Memory updates create revisions. Profile snapshots are immutable an
 versioned. Every derived result carries an algorithm or extractor version and source
 evidence references.
 
+The v0.3 durable derivation boundary is persisted in the same database. A Job
+contains only a complete Subject scope, kind, canonical parameter summary and
+exact pipeline name/version. Its lease, fencing token, attempts and retry state
+make recovery explicit; handlers remain idempotent because delivery is
+at-least-once. Embedded can drain one batch, while the Server factory can run a
+polling worker against PostgreSQL.
+
 ## Input and derivation boundary
 
 Ingestion only validates and persists caller facts:
@@ -76,3 +83,8 @@ explicit/confirmed Memory wins a conflict while the opposing behavior and both
 evidence references remain visible. See
 [`inference-semantics.md`](inference-semantics.md) for the normative terms and
 v0.2 compatibility matrix.
+
+The public operational walkthrough is in [`inference-guide.md`](inference-guide.md),
+and queue recovery/metrics are in [`durable-jobs.md`](durable-jobs.md). The
+offline v0.3 evaluation dataset is a deterministic baseline only; it is not a
+claim of general algorithm superiority.

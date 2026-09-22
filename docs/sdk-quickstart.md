@@ -3,6 +3,7 @@
 The async SDK is intended for applications that already have an event loop:
 
 ```python
+import asyncio
 from datetime import UTC, datetime
 from personalization_core.sdk import AsyncPersonalizationClient
 from personalization_core.public import EventCreate, EventIngestionInput, Polarity
@@ -31,6 +32,15 @@ async with AsyncPersonalizationClient(
         "user-1", query="python", use_case="recommendation"
     )
     print(bundle.algorithm_version, bundle.estimated_tokens)
+
+    accepted = await client.profiles.rebuild("user-1")
+    while True:
+        status = await client.jobs.get("user-1", accepted.id)
+        if status is not None and status.status.value in {"succeeded", "dead_letter"}:
+            break
+        await asyncio.sleep(0.5)
+    assert status is not None and status.status.value == "succeeded"
+    profile = await client.profiles.get_latest("user-1")
 ```
 
 `PersonalizationClient` exposes the same operation names for synchronous programs;

@@ -274,7 +274,23 @@ HTTP 对应接口是：
 GET /v1/subjects/{subject_id}/preferences/{dimension}/{value_key}:explain
 ```
 
-## 9. 导出、软删除和彻底删除
+## 9. Durable Job、重建与版本升级
+
+v0.3 的 Profile rebuild 是异步 Job；候选不进入正式 preferences，显式 Memory 在冲突
+中优先，冲突和两侧 Evidence 仍然保留。完整流程、短长期 half-life、有效期和五类
+confidence 因素见 [`inference-guide.md`](inference-guide.md)。
+
+Embedded 可以使用 `engine.enqueue_profile_rebuild(subject)` 后反复调用
+`engine.run_pending_jobs(limit=20)`；Server 用 `RUN_JOB_WORKER=1` 启动 worker；Remote
+SDK 使用 `client.profiles.rebuild(subject_id)` 和 `client.jobs.get(...)` 查询状态。Job
+是 at-least-once，handler 幂等，lease 过期会恢复，失败会 retry 或进入 dead-letter。
+运维步骤见 [`durable-jobs.md`](durable-jobs.md)。
+
+Extractor、Aggregator 和 Profile algorithm 发生语义变化时必须升版本并 rebuild；旧版本
+Observation 不会与新版本混合。`0003` 到 `0006` 的旧行默认、兼容边界和不可逆 downgrade
+限制见 [`migration-compatibility-0.3.0.md`](migration-compatibility-0.3.0.md)。
+
+## 10. 导出、软删除和彻底删除
 
 导出返回重建主体数据所需的标准化内容，包括 entities、events、evidence、memories、revisions、feature observations、feature states 和 profile snapshots：
 
@@ -392,3 +408,6 @@ Context Resolver 的目标是返回与当前任务相关的有限上下文，而
 - [`api.md`](api.md)：HTTP API 参考。
 - [`plugin-development.md`](plugin-development.md)：插件开发。
 - [`privacy.md`](privacy.md)：隐私、审计和删除。
+- [`inference-guide.md`](inference-guide.md)：v0.3 推断、冲突和重建。
+- [`durable-jobs.md`](durable-jobs.md)：Job 运维与故障恢复。
+- [`migration-compatibility-0.3.0.md`](migration-compatibility-0.3.0.md)：迁移兼容性。

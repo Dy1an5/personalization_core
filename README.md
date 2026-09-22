@@ -9,7 +9,7 @@ Personalization Core 是一个与业务领域无关的用户记忆和画像核�
 - 当前任务需要哪些记忆、约束和证据？
 - 用户数据如何按租户、命名空间和用户隔离、导出或删除？
 
-当前版本：`v0.2.0` · Python `>=3.11` · Apache-2.0
+当前文档目标版本：`v0.3.0`（开发中）· Python `>=3.11` · Apache-2.0
 
 ## 先选择运行方式
 
@@ -153,6 +153,9 @@ Core 保存原始事件这一事实来源；Memory、Feature State、Profile Sna
 - [`docs/api.md`](docs/api.md)：HTTP API、幂等、错误和删除契约。
 - [`docs/data-model.md`](docs/data-model.md)：领域模型和数据生命周期。
 - [`docs/plugin-development.md`](docs/plugin-development.md)：开发 Feature Extractor 和其他插件。
+- [`docs/inference-guide.md`](docs/inference-guide.md)：Event 到 candidate/established、冲突和重建的完整流程。
+- [`docs/durable-jobs.md`](docs/durable-jobs.md)：Embedded drain、Server worker、lease、retry 和故障恢复。
+- [`docs/migration-compatibility-0.3.0.md`](docs/migration-compatibility-0.3.0.md)：v0.2→v0.3 迁移和回滚限制。
 - [`docs/privacy.md`](docs/privacy.md)：导出、软删除、purge、审计和 Provider 数据出站边界。
 - [`docs/architecture.md`](docs/architecture.md)：模块边界和依赖方向。
 
@@ -171,6 +174,11 @@ uv run uvicorn 'personalization_core.api.server:create_server_app' \
 ```
 
 Server 的 API 基础路径是 `/v1`。本地开发可以使用默认静态 Token；生产环境应注入真实认证器并自行管理密钥轮换。
+
+v0.3 的异步派生操作使用 `POST /v1/subjects/{subject_id}/profiles:rebuild` 返回 Job，
+再用 `GET /v1/subjects/{subject_id}/jobs/{job_id}` 查询状态。Embedded 和 Remote SDK
+分别使用 `enqueue_profile_rebuild`/`profiles.rebuild`；可复制流程见
+[`docs/inference-guide.md`](docs/inference-guide.md)。
 
 异步应用使用 `AsyncPersonalizationClient`：
 

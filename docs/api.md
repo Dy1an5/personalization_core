@@ -87,3 +87,19 @@ The v0.2.0 cross-entry matrix is maintained in
 `tests/e2e/test_v020_ingestion_matrix.py`; it verifies that Embedded, HTTP,
 Remote SDK and optional mapping preserve the same created/replayed/conflict,
 scope, Evidence and structured Context semantics.
+
+## v0.3 inference and Job endpoints
+
+`POST /v1/subjects/{subject_id}/profiles:rebuild` accepts the optional profile
+`as_of`, `horizon`, `use_case`, and `topic` fields and returns HTTP 202 with a
+`JobAccepted` envelope. It does not return a Profile synchronously. Poll
+`GET /v1/subjects/{subject_id}/jobs/{job_id}` with the same authenticated
+tenant and namespace. The status DTO exposes kind, status, attempts, retry
+availability, timestamps and a stable terminal error code; it does not expose
+payload, lease owner/token or internal exception text.
+
+The terminal statuses are `succeeded` and `dead_letter`; intermediate states
+are `pending`, `running`, and `retry_scheduled`. A missing Job or a Job in
+another scope maps to `JOB_NOT_FOUND`. Existing `profiles:refresh` and profile
+read/compare endpoints remain synchronous and compatible. Embedded/Remote SDK
+names and a complete polling example are in [`inference-guide.md`](inference-guide.md).
