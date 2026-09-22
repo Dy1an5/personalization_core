@@ -45,6 +45,28 @@ plan 和 progress 均切换到对应版本的文件。
 Step，不再等待逐步确认；只有用户要求暂停、计划规定必须报告的架构偏差、外部权限缺失或
 无法安全继续的阻塞出现时才停止。
 
+## 测试执行与沙盒权限
+
+默认沙盒权限可能阻止 SQLite 异步 worker 或 HTTP E2E 完成初始化，表现为以下测试无输出
+并超时；这不应直接判定为代码失败：
+
+- `tests/contract/api/test_api.py` 中使用 SQLite-backed API 的测试；
+- `tests/integration/http/test_http_e2e.py::test_http_full_lifecycle_and_scope_isolation`；
+- `tests/e2e/test_embedded_sdk.py::test_sqlite_complete_flow_and_persistence`。
+
+遇到上述现象时，必须在获得提升权限的执行环境中，使用现有 `.venv` 和 `UV_NO_SYNC=1`
+重新运行相关测试或全量测试，例如：
+
+```bash
+env UV_NO_SYNC=1 UV_CACHE_DIR=/tmp/personalization-core-uv-cache \
+  timeout 300s uv run pytest -q
+```
+
+发布检查还应在同一环境复核 `uv build` 和
+`uv run python scripts/release_smoke.py`。必须记录实际的通过、失败和超时结果；全量测试
+中的外部 Provider 或未配置 `POSTGRES_TEST_URL` 只能作为有原因的 `skipped`，不能把沙盒
+超时当作测试通过。
+
 ## 目录职责
 
 ### 项目根目录
