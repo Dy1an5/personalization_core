@@ -3,6 +3,40 @@
 An independently distributed adapter must depend on `personalization_core.public`,
 not `domain`, `application`, `infrastructure`, or SDK implementation modules.
 
+## Generic event adapter
+
+For integrations that need a small amount of code to normalize an external
+payload, implement the optional `GenericEventAdapter` protocol and expose only
+the generic `Mapping[str, object]` input boundary:
+
+```python
+from collections.abc import Mapping
+
+from personalization_core.public import (
+    EventIngestionInput,
+    GenericEventAdapter,
+    SubjectRef,
+)
+
+
+class ExampleAdapter:
+    name = "example"
+    version = "1"
+
+    def adapt(
+        self, subject: SubjectRef, payload: Mapping[str, object]
+    ) -> EventIngestionInput:
+        ...
+```
+
+The adapter is a pure conversion boundary: it validates and returns an
+`EventIngestionInput`, or raises a structured input error such as
+`InvalidArgumentError`. It does not persist, read repositories, call an LLM or
+provider, produce features, or access another subject. The adapter owns the
+`source`, `schema_version`, and `idempotency_key` values in its returned event;
+Core does not invent those values. Simple callers may continue constructing
+`EventIngestionInput` directly, without installing an adapter.
+
 ## Feature extractor
 
 Implement the frozen protocol:

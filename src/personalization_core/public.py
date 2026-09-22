@@ -28,6 +28,7 @@ from .domain.memory import PreferenceTarget
 from .domain.types import JsonValue, UtcDatetime
 from .plugins.contracts import FeatureAggregator, FeatureExtractor
 from .plugins.registry import FeatureExtractorRegistry
+from .ports.input_adapter import GenericEventAdapter
 from .sdk.async_client import (
     ContextOperations,
     EventOperations,
@@ -61,6 +62,7 @@ __all__ = [
     "FeatureOperations",
     "FeatureProcessingResult",
     "FeatureState",
+    "GenericEventAdapter",
     "JsonValue",
     "MemoryOperations",
     "MemoryCreateInput",

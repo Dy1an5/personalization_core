@@ -9,6 +9,7 @@ from .audit_sink import (
 from .clock import Clock
 from .embedder import Embedder
 from .full_text_search import FullTextIndex, TextDocument, TextSearchHit
+from .input_adapter import GenericEventAdapter
 from .job_runner import Job, JobRunner
 from .memory_extractor import ConversationMessage, MemoryExtractor
 from .metrics import MetricsSink
@@ -49,6 +50,7 @@ __all__ = [
     "ConversationMessage",
     "Embedder",
     "FullTextIndex",
+    "GenericEventAdapter",
     "EntityRepository",
     "EventFilter",
     "EventRepository",
