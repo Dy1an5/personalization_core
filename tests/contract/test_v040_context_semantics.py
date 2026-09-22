@@ -658,8 +658,10 @@ def test_default_estimator_contract_is_versioned_and_utf8_safe() -> None:
     assert all(estimate(text) >= 1 for text in ("", "\U0001f600", "x" * 997))
 
 
-def test_public_names_for_later_steps_are_not_exported_yet() -> None:
-    # Phase 1 has landed its Context types; only the port-level names must stay absent
-    # until their own Step adds them.
-    for name in ("TokenBudgetEstimator",):
-        assert name not in PUBLIC_API_EXPORTS
+def test_phase_4_public_names_are_now_exported() -> None:
+    # Step 4.1 froze the Python surface: everything Phase 1 defined is reachable from
+    # `personalization_core.public`, and no v0.3 name was removed to make room.
+    for name in ("TokenBudgetEstimator", "ContextSource", "MemorySearchHit"):
+        assert name in PUBLIC_API_EXPORTS
+    for legacy in ("ContextBundle", "ContextRequest", "ContextOperations"):
+        assert legacy in PUBLIC_API_EXPORTS

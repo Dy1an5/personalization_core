@@ -26,9 +26,12 @@ EXPECTED_PUBLIC_EXPORTS = (
     "ContextRequest",
     "ContextSection",
     "ContextSectionCounts",
+    "ContextSource",
     "ContextSourceSummary",
     "ContextTruncation",
     "ContextTruncationReason",
+    "MemorySearchHit",
+    "TokenBudgetEstimator",
     "Entity",
     "EntityCreate",
     "EntityRef",
@@ -73,6 +76,7 @@ EXPECTED_PUBLIC_EXPORTS = (
     "SubjectRef",
     "TenantId",
     "UtcDatetime",
+    "context_request_digest",
     "from_components",
 )
 

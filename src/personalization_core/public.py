@@ -31,9 +31,12 @@ from .domain.context import (
     ContextRequest,
     ContextSection,
     ContextSectionCounts,
+    ContextSource,
     ContextSourceSummary,
     ContextTruncation,
     ContextTruncationReason,
+    MemorySearchHit,
+    context_request_digest,
 )
 from .domain.entities import Entity, EntityCreate
 from .domain.enums import EvidenceSourceType, MemoryKind, Polarity
@@ -54,6 +57,7 @@ from .domain.types import JsonValue, UtcDatetime
 from .plugins.contracts import FeatureAggregator, FeatureExtractor
 from .plugins.registry import FeatureExtractorRegistry
 from .ports.input_adapter import GenericEventAdapter
+from .ports.token_budget import TokenBudgetEstimator
 from .sdk.async_client import (
     ContextOperations,
     EventOperations,
@@ -86,9 +90,12 @@ __all__ = [
     "ContextRequest",
     "ContextSection",
     "ContextSectionCounts",
+    "ContextSource",
     "ContextSourceSummary",
     "ContextTruncation",
     "ContextTruncationReason",
+    "MemorySearchHit",
+    "TokenBudgetEstimator",
     "Entity",
     "EntityCreate",
     "EntityRef",
@@ -133,6 +140,7 @@ __all__ = [
     "SubjectRef",
     "TenantId",
     "UtcDatetime",
+    "context_request_digest",
     "from_components",
 ]
 

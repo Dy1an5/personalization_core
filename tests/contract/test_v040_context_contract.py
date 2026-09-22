@@ -237,7 +237,7 @@ def test_token_budget_port_is_injectable_and_versioned() -> None:
     assert (default.name, default.version) == ("utf8-char-approx", "1.0")
     for method in ("estimate_text", "estimate_context_item", "estimate_bundle"):
         assert callable(getattr(default, method))
-    assert "TokenBudgetEstimator" not in public.PUBLIC_API_EXPORTS
+    assert "TokenBudgetEstimator" in public.PUBLIC_API_EXPORTS
 
 
 def test_candidate_handoff_boundary_is_structured_and_closed() -> None:

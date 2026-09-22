@@ -324,6 +324,13 @@ returns a model response, and Core exposes no LLM, prompt, ranking or feedback e
 Candidate content never enters the `ContextBundle`, default audit, jobs or Profile rebuild
 inputs.
 
+Since Step 4.1 the Python surface offers a local composer for exactly this pair:
+`engine.context.analysis_input(request, candidates)` (async), the same-named sync facade
+method, and `ContextAnalysisInput`/`Candidate`/`CandidateSet` plus the
+`TokenBudgetEstimator` port are all exported from `personalization_core.public`. It resolves
+the bundle and wraps the caller's candidates in-process; it performs no network call, sends
+no candidate anywhere, and stores nothing.
+
 A caller that wants a model's conclusion to become a fact must ingest it through the existing
 explicit paths, where it carries the caller's own authority — that is a deliberate write by
 the caller, never an automatic side effect of building Context.

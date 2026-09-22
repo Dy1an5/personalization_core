@@ -25,7 +25,13 @@ from personalization_core.application.dto import (
     PurgeResult,
     SubjectExport,
 )
-from personalization_core.domain.context import ContextBundle, ContextRequest
+from personalization_core.domain.context import (
+    Candidate,
+    CandidateSet,
+    ContextAnalysisInput,
+    ContextBundle,
+    ContextRequest,
+)
 from personalization_core.domain.entities import Entity, EntityCreate
 from personalization_core.domain.features import FeatureState
 from personalization_core.domain.identifiers import SubjectRef
@@ -275,6 +281,21 @@ class SyncContextOperations:
 
     def resolve(self, request: ContextRequest) -> ContextBundle:
         return self._client._run(lambda: self._client.engine.context.resolve(request))
+
+    def analysis_input(
+        self,
+        request: ContextRequest,
+        candidates: CandidateSet | Sequence[Candidate],
+        *,
+        candidate_set_version: str = "caller-candidates-1",
+    ) -> ContextAnalysisInput:
+        """Compose a ContextBundle with caller-owned candidates; local only."""
+
+        return self._client._run(
+            lambda: self._client.engine.context.analysis_input(
+                request, candidates, candidate_set_version=candidate_set_version
+            )
+        )
 
 
 class SyncJobOperations:

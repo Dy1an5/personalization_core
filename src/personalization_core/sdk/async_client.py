@@ -39,7 +39,13 @@ from personalization_core.application.memory_consolidation_service import (
 from personalization_core.application.memory_service import MemoryService
 from personalization_core.application.profile_service import ProfileService
 from personalization_core.application.subject_service import SubjectService
-from personalization_core.domain.context import ContextBundle, ContextRequest
+from personalization_core.domain.context import (
+    Candidate,
+    CandidateSet,
+    ContextAnalysisInput,
+    ContextBundle,
+    ContextRequest,
+)
 from personalization_core.domain.entities import Entity, EntityCreate
 from personalization_core.domain.features import FeatureState
 from personalization_core.domain.identifiers import SubjectRef
@@ -391,6 +397,29 @@ class ContextOperations:
 
         self._engine._ensure_open()
         return await self._service.resolve_context(request)
+
+    async def analysis_input(
+        self,
+        request: ContextRequest,
+        candidates: CandidateSet | Sequence[Candidate],
+        *,
+        candidate_set_version: str = "caller-candidates-1",
+    ) -> ContextAnalysisInput:
+        """Pair a resolved ContextBundle with caller-owned candidates, locally.
+
+        Core calls no model and sends nothing: the result is one serialisable DTO the
+        caller hands to its own LLM, ranker or recommender.
+        """
+
+        bundle = await self.resolve(request)
+        candidate_set = (
+            candidates
+            if isinstance(candidates, CandidateSet)
+            else CandidateSet(
+                version=candidate_set_version, candidates=list(candidates)
+            )
+        )
+        return ContextAnalysisInput(bundle=bundle, candidates=candidate_set)
 
     async def resolve_context(self, request: ContextRequest) -> ContextBundle:
         return await self.resolve(request)
