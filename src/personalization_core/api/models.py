@@ -70,6 +70,8 @@ class EntityRequest(ApiModel):
 
 
 class EventRequest(ApiModel):
+    """HTTP envelope for the same generic Event/Evidence DTO used by Embedded."""
+
     event: EventCreate
     evidence: EvidenceCreate | None = None
 
@@ -166,6 +168,8 @@ class ProfileRefreshRequest(ApiModel):
 
 
 class ContextResolveRequest(ApiModel):
+    """Structured Context selectors; no natural-language recommendation output."""
+
     query: ContextQuery | None = None
     use_case: NonEmptyApiString | None = None
     topic: NonEmptyApiString | None = None

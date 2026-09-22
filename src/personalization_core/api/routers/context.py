@@ -11,6 +11,8 @@ router = APIRouter(tags=["context"])
 async def resolve_context(
     request: Request, subject: SubjectDependency, body: ContextResolveRequest
 ):
+    """Return the structured ContextBundle produced by ContextService."""
+
     runtime = get_runtime(request)
     result = await runtime.engine.context_service.resolve_context(
         body.to_domain(subject)

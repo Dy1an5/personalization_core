@@ -23,5 +23,17 @@ curl -X POST http://localhost:8080/v1/subjects/user-1/events \
   -d '{"event":{"event_type":"article.viewed","source":"demo","idempotency_key":"view-1","occurred_at":"2026-09-19T00:00:00Z","schema_version":"1","polarity":"positive","properties":{"topic":"python"}}}'
 ```
 
+The response envelope contains `data.status="created"` and HTTP 201. Repeating
+the same request with the same header is safe and returns HTTP 200 with
+`data.status="replayed"`. A changed body with the same key returns a structured
+`IDEMPOTENCY_CONFLICT` error. Context is requested with the same trusted scope:
+
+```bash
+curl -X POST http://localhost:8080/v1/subjects/user-1/context:resolve \
+  -H 'Authorization: Bearer local-development-key' \
+  -H 'X-Namespace: demo' -H 'Content-Type: application/json' \
+  -d '{"query":"python"}'
+```
+
 For local development the embedded SQLite quickstart is simpler. Production
 deployments should provide a real authenticator and rotate tokens outside Core.

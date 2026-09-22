@@ -6,7 +6,9 @@ tenant; `X-Tenant-Id` may repeat it and `X-Namespace` selects the namespace (def
 `default`). A request ID is accepted in `X-Request-Id` or generated and returned in
 the response header.
 
-The operation baseline for `0.1.0` is in `openapi-0.1.0.json`. It covers health,
+The v0.2.0 operation snapshot is in `openapi-0.2.0.json`; it preserves the
+published operation paths from `openapi-0.1.0.json` while documenting the
+minimum generic ingestion semantics below. It covers health,
 entity/event ingestion and listing, memory CRUD/search/extraction/transitions,
 profile refresh/read/compare, context resolution, export, soft delete, and purge.
 
@@ -69,6 +71,13 @@ An idempotent replay is successful: it returns `status="replayed"` with HTTP 200
 a newly persisted Event returns `status="created"` with HTTP 201. Error messages
 contain only the requested operation and stable code, not another tenant's data or
 the complete submitted payload.
+
+For HTTP callers, `Idempotency-Key` is required on a single-event POST and must
+exactly equal `event.idempotency_key`; the body value remains the source of the
+idempotency scope. `Authorization` supplies the trusted tenant, `X-Namespace`
+selects the namespace, and the subject path supplies `subject_id`. Payload fields
+cannot override that scope. `POST /subjects/{subject_id}/context:resolve` returns
+the same structured `ContextBundle` shape as Embedded Context operations.
 
 `DELETE /subjects/{subject_id}` is a soft delete. Purge requires a short-lived token
 from `POST /subjects/{subject_id}:purge-token` and is irreversible. The complete
