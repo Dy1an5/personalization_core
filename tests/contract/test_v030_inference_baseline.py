@@ -186,7 +186,7 @@ def test_builtin_state_aggregation_defaults_are_frozen() -> None:
         "2.0",
         10,
     )
-    assert (recency.name, recency.version) == ("recency_decay", "1.0")
+    assert (recency.name, recency.version) == ("recency_decay", "2.0")
     assert (recency.short_half_life, recency.long_half_life) == (
         timedelta(days=7),
         timedelta(days=30),

@@ -25,7 +25,7 @@ class CandidatePromotionPolicy(StrictFrozenDomainModel):
 def _default_aggregators() -> tuple[PluginRef, ...]:
     return (
         PluginRef(name="frequency", version="2.0"),
-        PluginRef(name="recency_decay", version="1.0"),
+        PluginRef(name="recency_decay", version="2.0"),
     )
 
 

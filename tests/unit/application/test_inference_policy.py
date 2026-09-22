@@ -43,7 +43,7 @@ def test_default_pipeline_is_explicit_and_json_stable() -> None:
     assert config.extractors == ()
     assert [(ref.name, ref.version) for ref in config.aggregators] == [
         ("frequency", "2.0"),
-        ("recency_decay", "1.0"),
+        ("recency_decay", "2.0"),
     ]
     assert config.promotion == CandidatePromotionPolicy(
         min_evidence_count=3,
