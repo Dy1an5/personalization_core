@@ -40,6 +40,10 @@ Core processing must not inject Feature scores, Profile decisions, Context outpu
 algorithm versions, or LLM inferences into them. Derived objects are separately
 stored or returned and retain their evidence and version references.
 
+Event input validation requires non-empty event identity fields, timezone-aware
+`occurred_at` values normalized to UTC, finite numeric values, and recursively
+finite JSON properties. Unknown input fields are rejected before persistence.
+
 Core tables do not contain platform-specific columns. A complete external payload
 is not an implicit Event or Entity field. If a caller has a valid retention and
 privacy reason to preserve a bounded payload fragment, it must put that fragment

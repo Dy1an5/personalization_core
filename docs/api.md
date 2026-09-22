@@ -10,6 +10,35 @@ The operation baseline for `0.1.0` is in `openapi-0.1.0.json`. It covers health,
 entity/event ingestion and listing, memory CRUD/search/extraction/transitions,
 profile refresh/read/compare, context resolution, export, soft delete, and purge.
 
+## Minimum Event input
+
+The application and all SDK entry points share the same validated input models:
+
+```python
+EventIngestionInput(
+    event=EventCreate(
+        event_type="content.viewed",
+        source="my-app",
+        idempotency_key="view-20260922-001",
+        occurred_at="2026-09-22T10:00:00Z",
+        schema_version="1",
+        # entity, value, polarity, and properties are optional
+    )
+)
+```
+
+`SubjectRef(tenant_id, namespace, subject_id)` is passed separately to the
+Application Service or Embedded facade. The required Event fields are
+`event_type`, `source`, `idempotency_key`, `occurred_at`, and `schema_version`.
+Optional fields are `entity`, `value`, `polarity`, and `properties`; omitted values
+retain their defaults (`None`, `None`, `unknown`, and `{}`).
+
+`occurred_at` must be timezone-aware and is normalized to UTC. JSON properties are
+strictly validated and reject non-finite numbers such as NaN and Infinity. Unknown
+fields are rejected by the public Pydantic models before Application Service logic
+runs. The same validated `EventIngestionInput` is used by Embedded, HTTP, and
+Remote SDK entry points.
+
 Single event writes use the event's `idempotency_key`; a replay returns the original
 event and changed content returns `IDEMPOTENCY_CONFLICT`. Batch writes support atomic
 and best-effort modes. All subject paths enforce the full tenant/namespace/subject

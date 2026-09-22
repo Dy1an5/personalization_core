@@ -31,6 +31,8 @@ PageLimit = Annotated[int, Field(ge=1, le=200)]
 
 
 class EventIngestionInput(StrictFrozenDomainModel):
+    """Validated Event input; the owning SubjectRef remains a service argument."""
+
     event: EventCreate
     evidence: EvidenceCreate | None = None
 

@@ -2,12 +2,23 @@ import hashlib
 import json
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from .base import DomainModel, FrozenDomainModel
 from .enums import IdempotencyDecision, Polarity
 from .identifiers import EntityRef, SubjectRef
 from .types import JsonValue, NonEmptyString, UtcDatetime
+
+
+def _validate_finite_json(value: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    """Reject non-JSON floating point values at the public model boundary."""
+
+    try:
+        json.dumps(value, allow_nan=False)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("properties must contain finite JSON values") from exc
+    return value
+
 
 """
 Event 表示一个已经发生的行为事实
@@ -26,11 +37,13 @@ class EventCreate(DomainModel):
     entity: EntityRef | None = None
     source: NonEmptyString
     idempotency_key: NonEmptyString
-    value: float | None = None
+    value: float | None = Field(default=None, allow_inf_nan=False)
     polarity: Polarity = Polarity.UNKNOWN
     properties: dict[str, JsonValue] = Field(default_factory=dict)
     occurred_at: UtcDatetime
     schema_version: NonEmptyString
+
+    _finite_properties = field_validator("properties")(_validate_finite_json)
 
 
 class Event(FrozenDomainModel):
@@ -47,12 +60,14 @@ class Event(FrozenDomainModel):
     entity: EntityRef | None
     source: NonEmptyString
     idempotency_key: NonEmptyString
-    value: float | None
+    value: float | None = Field(default=None, allow_inf_nan=False)
     polarity: Polarity
     properties: dict[str, JsonValue]
     occurred_at: UtcDatetime
     observed_at: UtcDatetime
     schema_version: NonEmptyString
+
+    _finite_properties = field_validator("properties")(_validate_finite_json)
 
 
 def _normalize_entity_ref(entity: EntityRef | None) -> JsonValue:
