@@ -27,7 +27,13 @@ from personalization_core.application.dto import (
     PurgeResult,
     SubjectExport,
 )
-from personalization_core.domain.context import ContextBundle, ContextRequest
+from personalization_core.domain.context import (
+    Candidate,
+    CandidateSet,
+    ContextAnalysisInput,
+    ContextBundle,
+    ContextRequest,
+)
 from personalization_core.domain.entities import EntityCreate
 from personalization_core.domain.memory import MemoryRecord
 from personalization_core.domain.profile import ProfileDiff, ProfileSnapshot
@@ -597,6 +603,7 @@ class ContextRemoteOperations(_OperationGroup):
         recent_limit: int = 5,
         long_term_limit: int = 10,
         include_inferred: bool = False,
+        policy_version: str | None = None,
         request_id: str | None = None,
     ) -> ContextBundle:
         """Request the server's structured ContextBundle for one subject."""
@@ -606,11 +613,8 @@ class ContextRemoteOperations(_OperationGroup):
                 raise ValueError("context request was provided twice")
             request = subject_id
             subject_id = request.subject.subject_id.root
-        # ``policy_version`` is a v0.4 Domain field the v0.3 HTTP schema does not accept
-        # yet, so it stays out of the wire payload until the HTTP contract is frozen.
-        wire_exclude = {"subject", "policy_version"}
         if request is not None:
-            body = request.model_dump(mode="json", exclude=wire_exclude)
+            body = request.model_dump(mode="json", exclude={"subject"})
         else:
             body = ContextRequest(
                 subject=self._client.subject_ref(str(subject_id)),
@@ -623,7 +627,8 @@ class ContextRemoteOperations(_OperationGroup):
                 recent_limit=recent_limit,
                 long_term_limit=long_term_limit,
                 include_inferred=include_inferred,
-            ).model_dump(mode="json", exclude=wire_exclude)
+                **({"policy_version": policy_version} if policy_version else {}),
+            ).model_dump(mode="json", exclude={"subject"})
         return await self._client._request(
             "POST",
             f"/subjects/{subject_id}/context:resolve",
@@ -631,6 +636,30 @@ class ContextRemoteOperations(_OperationGroup):
             request_id=request_id,
             response_type=ContextBundle,
         )
+
+    async def analysis_input(
+        self,
+        subject_id: str | ContextRequest,
+        candidates: CandidateSet | Sequence[Candidate] | None = None,
+        *args: Any,
+        candidate_set_version: str = "caller-candidates-1",
+        **kwargs: Any,
+    ) -> ContextAnalysisInput:
+        """Resolve Context remotely, then pair it with local candidates.
+
+        Candidates are never sent to the Context endpoint: this only composes the two
+        serialisable payloads for the caller's own downstream system.
+        """
+
+        bundle = await self.resolve(subject_id, *args, **kwargs)
+        candidate_set = (
+            candidates
+            if isinstance(candidates, CandidateSet)
+            else CandidateSet(
+                version=candidate_set_version, candidates=list(candidates or [])
+            )
+        )
+        return ContextAnalysisInput(bundle=bundle, candidates=candidate_set)
 
     async def resolve_context(
         self, subject_id: str | ContextRequest, *args: Any, **kwargs: Any
