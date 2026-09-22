@@ -173,7 +173,7 @@ async def test_observation_idempotency_and_extractor_version_baseline() -> None:
 def test_builtin_state_aggregation_defaults_are_frozen() -> None:
     observations = [
         _observation(1, NOW - timedelta(days=2), Polarity.POSITIVE, 0.8),
-        _observation(2, NOW, Polarity.NEGATIVE, 0.4),
+        _observation(2, NOW, Polarity.NEGATIVE, -0.4),
     ]
     frequency = FrequencyAggregator()
     recency = RecencyDecayAggregator()

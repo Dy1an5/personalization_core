@@ -21,6 +21,23 @@ Score = Annotated[
 
 Confidence = Annotated[float, Field(ge=0.0, le=1.0, allow_inf_nan=False)]
 
+SignalFactor = Annotated[
+    float,
+    Field(
+        ge=0.0,
+        le=1.0,
+        strict=True,
+        allow_inf_nan=False,
+    ),
+]
+
+SourceReliability = SignalFactor
+BehaviorStrength = SignalFactor
+ModelConfidence = SignalFactor
+EvidenceSufficiency = SignalFactor
+TemporalFreshness = SignalFactor
+Consistency = SignalFactor
+
 EvidenceCount = Annotated[
     int,
     Field(
@@ -30,6 +47,16 @@ EvidenceCount = Annotated[
 ]
 
 
+class FeatureConfidence(StrictFrozenDomainModel):
+    source_reliability: SourceReliability
+    behavior_strength: BehaviorStrength
+    evidence_sufficiency: EvidenceSufficiency
+    temporal_freshness: TemporalFreshness
+    model_confidence: ModelConfidence
+    consistency: Consistency
+    overall: SignalFactor
+
+
 class FeatureObservationDraft(StrictFrozenDomainModel):
     dimension: NonEmptyString
     value_key: NonEmptyString
@@ -37,7 +64,30 @@ class FeatureObservationDraft(StrictFrozenDomainModel):
     score: Score
     polarity: Polarity
     confidence: Confidence
+    source_reliability: SourceReliability = 1.0
     occurred_at: UtcDatetime
+    valid_from: UtcDatetime | None = None
+    valid_until: UtcDatetime | None = None
+
+    @model_validator(mode="after")
+    def validate_semantics(self) -> FeatureObservationDraft:
+        effective_valid_from = self.valid_from or self.occurred_at
+        if self.valid_from is not None and self.valid_from < self.occurred_at:
+            raise ValueError("valid_from cannot precede occurred_at")
+        if self.valid_until is not None and self.valid_until <= effective_valid_from:
+            raise ValueError("valid_until must be later than valid_from")
+
+        if self.polarity is Polarity.POSITIVE and self.score < 0:
+            raise ValueError("positive polarity requires a non-negative score")
+        if self.polarity is Polarity.NEGATIVE and self.score > 0:
+            raise ValueError("negative polarity requires a non-positive score")
+        if self.polarity in {Polarity.NEUTRAL, Polarity.UNKNOWN} and self.score != 0:
+            raise ValueError(f"{self.polarity.value} polarity requires a zero score")
+        return self
+
+    @property
+    def behavior_strength(self) -> float:
+        return abs(self.score)
 
 
 class FeatureObservation(FeatureObservationDraft):

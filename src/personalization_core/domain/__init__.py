@@ -7,6 +7,7 @@
 from .base import DomainModel, FrozenDomainModel
 from .context import ContextBundle, ContextRequest, ContextSource, MemorySearchHit
 from .enums import (
+    FeatureStateStatus,
     MemoryAuthority,
     MemoryConflictType,
     MemoryKind,
@@ -35,6 +36,7 @@ from .errors import (
     SubjectNotFoundError,
     TenantScopeViolationError,
 )
+from .features import FeatureConfidence, FeatureObservationDraft
 from .identifiers import EntityRef, Namespace, SubjectId, SubjectRef, TenantId
 from .memory import (
     MemoryCandidate,
@@ -64,6 +66,9 @@ __all__ = [
     "EntityNotFoundError",
     "EntityRef",
     "ErrorCode",
+    "FeatureConfidence",
+    "FeatureObservationDraft",
+    "FeatureStateStatus",
     "FrozenDomainModel",
     "IdempotencyConflictError",
     "InvalidArgumentError",

@@ -8,6 +8,12 @@ class Polarity(StrEnum):
     UNKNOWN = "unknown"
 
 
+class FeatureStateStatus(StrEnum):
+    CANDIDATE = "candidate"
+    ESTABLISHED = "established"
+    EXPIRED = "expired"
+
+
 class EvidenceSourceType(StrEnum):
     CONVERSATION = "conversation"
     EVENT = "event"
