@@ -23,14 +23,20 @@ async with AsyncPersonalizationClient(
             polarity=Polarity.POSITIVE,
         )
     )
-    await client.events.ingest_event("user-1", event)
+    created = await client.events.ingest_event("user-1", event)
+    replayed = await client.events.ingest_event("user-1", event)
+    assert created.status.value == "created"
+    assert replayed.status.value == "replayed"
     bundle = await client.context.resolve(
         "user-1", query="python", use_case="recommendation"
     )
+    print(bundle.algorithm_version, bundle.estimated_tokens)
 ```
 
 `PersonalizationClient` exposes the same operation names for synchronous programs;
 call `close()` in a `finally` block. Do not use it while an event loop is running.
 The client sends bearer, tenant, namespace, request ID, and event idempotency
 headers. It retries safe requests and idempotent single-event writes only. Server
-errors are raised as SDK exceptions and preserve the latest request ID.
+errors are raised as SDK exceptions and preserve the latest request ID. Event
+payloads remain generic `EventCreate`/`EvidenceCreate` data; the SDK does not
+run adapters or duplicate Core mapping, idempotency, or scope logic.

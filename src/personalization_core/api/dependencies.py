@@ -61,7 +61,7 @@ async def get_subject_ref(
     auth: Annotated[AuthenticationContext, Depends(get_authentication)],
 ) -> SubjectRef:
     tenant_header = request.headers.get("x-tenant-id")
-    if tenant_header is not None and tenant_header.strip() != str(auth.tenant_id):
+    if tenant_header is not None and tenant_header.strip() != auth.tenant_id.root:
         raise TenantScopeViolationError("X-Tenant-Id does not match Bearer tenant")
     namespace_header = request.headers.get("x-namespace", "default")
     try:

@@ -293,7 +293,7 @@ class SyncSubjectOperations:
 
 
 class PersonalizationClient:
-    """Synchronous SDK wrapper for applications without an active event loop."""
+    """Synchronous Embedded/Remote wrapper for applications without an event loop."""
 
     def __init__(
         self,

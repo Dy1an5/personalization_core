@@ -128,6 +128,8 @@ class EventRemoteOperations(_OperationGroup):
         request_id: str | None = None,
         idempotency_key: str | None = None,
     ) -> EventIngestionResult:
+        """Send one generic Event and preserve server status/request semantics."""
+
         event_key = str(event.event.idempotency_key)
         if idempotency_key is not None and idempotency_key != event_key:
             raise ValueError("idempotency_key must match event.idempotency_key")
@@ -563,6 +565,8 @@ class ContextRemoteOperations(_OperationGroup):
         include_inferred: bool = False,
         request_id: str | None = None,
     ) -> ContextBundle:
+        """Request the server's structured ContextBundle for one subject."""
+
         if isinstance(subject_id, ContextRequest):
             if request is not None:
                 raise ValueError("context request was provided twice")
