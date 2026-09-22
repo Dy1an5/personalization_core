@@ -25,8 +25,7 @@ class ExampleAdapter:
 
     def adapt(
         self, subject: SubjectRef, payload: Mapping[str, object]
-    ) -> EventIngestionInput:
-        ...
+    ) -> EventIngestionInput: ...
 ```
 
 The adapter is a pure conversion boundary: it validates and returns an

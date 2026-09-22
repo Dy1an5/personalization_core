@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.2.0] - 2026-09-22
+
+### Added
+
+- Generic Event/Evidence ingestion contract shared by Embedded, HTTP, and Remote SDK entry points.
+- Optional `GenericEventAdapter` protocol and safe declarative input mapping with structured errors.
+- Cross-entry ingestion matrix, low-cost integration guide, and v0.2.0 OpenAPI snapshot.
+
+### Changed
+
+- Public package metadata, API version, and runtime OpenAPI version are now `0.2.0`.
+- Event ingestion remains fact-only; mapping does not persist data or produce derived preferences.
+
+### Compatibility
+
+- Existing v0.1.x operation paths and published migrations remain unchanged.
+- Python `>=3.11`; SQLite remains the embedded default and PostgreSQL the server database option.
+
 ## [0.1.0] - 2026-09-19
 
 ### Added

@@ -13,10 +13,10 @@ already implemented.
 - Release baseline commit: `6a39e595227cd888abc7bb5c8f6d877b7b9c9106`
 - Runtime-code delta from `v0.1.1` to the audited HEAD: none
 
-The package metadata and `PUBLIC_API_VERSION` are still `0.1.0`. The release
-baseline is nevertheless the `v0.1.1` Git tag, as defined by `AGENTS.md`. This
-distinction is recorded here so later Steps do not confuse the release tag with
-the public contract version.
+The package metadata and `PUBLIC_API_VERSION` are now `0.2.0`. The release
+baseline remains the `v0.1.1` Git tag, as defined by `AGENTS.md`; v0.2.0
+preserves its published operation paths while adding the low-cost ingestion
+contract.
 
 ## Existing input contract
 
