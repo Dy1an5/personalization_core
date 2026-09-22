@@ -349,10 +349,14 @@ the caller, never an automatic side effect of building Context.
 Deliberate, versioned behaviour changes (declared by
 `context_algorithm_version`/`context_policy_version`/estimator version, and the only ones):
 
-1. `estimated_tokens` and `truncated` are computed over the whole structured bundle by the
-   declared estimator, so the numeric estimate and which ordinary `memories` survive a small
-   `token_budget` may differ from v0.3 for identical data. Field type, meaning and bounds do
-   not change, and mandatory items are never dropped.
+1. `estimated_tokens`, `truncated` and `truncation` are computed over the whole structured
+   bundle by the declared estimator, so the numeric estimate and which ordinary items — not
+   only `memories`, but also preferences and interests — survive a small `token_budget`
+   differ from v0.3 for identical data. Field types, meanings and bounds do not change, and
+   mandatory items are never dropped. A `ContextService` built without an estimator keeps the
+   exact v0.3 wire shape (`truncation = None`, memory-text estimate, budget over `memories`
+   only) and reports `token_estimator_name = "none"`; `from_components` always injects the
+   default, so every SDK/HTTP build uses the v0.4 accounting.
 2. `FeatureState` sections gain `as_of`/lifecycle filtering, so expired or not-yet-valid
    interests that v0.3 leaked are now excluded.
 3. Conflicts are filtered by `as_of` on both sides, so a conflict whose behaviour side has

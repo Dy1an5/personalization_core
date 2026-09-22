@@ -16,6 +16,7 @@ from personalization_core.domain.context import (
     ContextRequest,
     ContextSource,
     ContextSourceSummary,
+    ContextTruncation,
     MemorySearchHit,
     context_request_digest,
 )
@@ -327,28 +328,15 @@ class ContextService:
                     retrieval_matched=frozenset(candidates),
                 )
             )
+            selection, truncation, truncated = self._apply_budget(
+                selection, request.token_budget
+            )
             hard_memories = selection.hard_constraints
-            selected_hits, truncated = self._select_with_budget(
-                selection.memories,
-                hard_memories,
-                request.token_budget,
-            )
-            truncated_selection = ContextSelection(
-                hard_constraints=hard_memories,
-                structured_constraints=selection.structured_constraints,
-                explicit_preferences=selection.explicit_preferences,
-                inferred_preferences=selection.inferred_preferences,
-                recent_interests=selection.recent_interests,
-                long_term_interests=selection.long_term_interests,
-                structured_interests=selection.structured_interests,
-                conflicts=selection.conflicts,
-                structured_conflicts=selection.structured_conflicts,
-                memories=tuple(selected_hits),
-            )
-            evidence_ids = list(self._policy.evidence_ids(truncated_selection))
-            estimated_tokens = self._estimate_bundle_tokens(
-                hard_memories,
-                selected_hits,
+            evidence_ids = list(self._policy.evidence_ids(selection))
+            estimated_tokens = (
+                truncation.estimated_tokens
+                if truncation is not None
+                else self._estimate_bundle_tokens(hard_memories, selection.memories)
             )
             metadata = ContextBuildMetadata(
                 context_algorithm_version=CONTEXT_ALGORITHM_VERSION,
@@ -390,20 +378,19 @@ class ContextService:
                     retrieval_candidate_count=len(candidates),
                 ),
             )
+            emitted_hits = selection.memories
             source_summary = ContextSourceSummary(
                 structured=sum(
-                    1
-                    for hit in selected_hits
-                    if ContextSource.STRUCTURED in hit.sources
+                    1 for hit in emitted_hits if ContextSource.STRUCTURED in hit.sources
                 ),
                 full_text=sum(
-                    1 for hit in selected_hits if ContextSource.FULL_TEXT in hit.sources
+                    1 for hit in emitted_hits if ContextSource.FULL_TEXT in hit.sources
                 ),
                 vector=sum(
-                    1 for hit in selected_hits if ContextSource.VECTOR in hit.sources
+                    1 for hit in emitted_hits if ContextSource.VECTOR in hit.sources
                 ),
                 reranked=sum(
-                    1 for hit in selected_hits if ContextSource.RERANKED in hit.sources
+                    1 for hit in emitted_hits if ContextSource.RERANKED in hit.sources
                 ),
             )
             bundle = ContextBundle(
@@ -411,7 +398,7 @@ class ContextService:
                 query_hash=query_hash,
                 generated_at=built_at,
                 hard_constraints=list(hard_memories),
-                memories=list(selected_hits),
+                memories=list(selection.memories),
                 recent_interests=list(selection.recent_interests),
                 long_term_interests=list(selection.long_term_interests),
                 conflicts=list(selection.conflicts),
@@ -421,6 +408,7 @@ class ContextService:
                 structured_interests=list(selection.structured_interests),
                 structured_conflicts=list(selection.structured_conflicts),
                 metadata=metadata,
+                truncation=truncation,
                 source_summary=source_summary,
                 evidence_ids=evidence_ids,
                 estimated_tokens=estimated_tokens,
@@ -677,6 +665,39 @@ class ContextService:
             self._metrics.provider_call(
                 getattr(provider, "name", type(provider).__name__), operation, status
             )
+
+    def _apply_budget(
+        self,
+        selection: ContextSelection,
+        token_budget: int | None,
+    ) -> tuple[ContextSelection, ContextTruncation | None, bool]:
+        """One assembly path: v0.4 accounting when an estimator is configured."""
+
+        estimator = self._token_estimator
+        if estimator is not None:
+            budget = self._policy.apply_budget(
+                selection, estimator=estimator, token_budget=token_budget
+            )
+            return budget.selection, budget.truncation, budget.truncation.truncated
+        selected_hits, legacy_truncated = ContextService._select_with_budget(
+            selection.memories, selection.hard_constraints, token_budget
+        )
+        return (
+            ContextSelection(
+                hard_constraints=selection.hard_constraints,
+                structured_constraints=selection.structured_constraints,
+                explicit_preferences=selection.explicit_preferences,
+                inferred_preferences=selection.inferred_preferences,
+                recent_interests=selection.recent_interests,
+                long_term_interests=selection.long_term_interests,
+                structured_interests=selection.structured_interests,
+                conflicts=selection.conflicts,
+                structured_conflicts=selection.structured_conflicts,
+                memories=tuple(selected_hits),
+            ),
+            None,
+            legacy_truncated,
+        )
 
     @staticmethod
     def _select_with_budget(
