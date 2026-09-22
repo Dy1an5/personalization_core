@@ -58,3 +58,26 @@ The v0.2.0 ingestion matrix treats the Event as the fact boundary across
 Embedded, HTTP, Remote SDK, and declarative mapping. An accepted Event does not
 implicitly create a Feature, Profile, or preference; those are separate,
 versioned derived records.
+
+## v0.3 inference semantics
+
+v0.3 keeps the existing v0.2 fields and adds versioned semantics around them.
+Observation `score` expresses signed behavior and `abs(score)` is behavior
+strength. Source reliability, model confidence, evidence sufficiency, temporal
+freshness, consistency, and the final overall confidence are separate factors;
+the overall value is always tied to an algorithm/pipeline version. Observation
+validity is evaluated at an explicit `as_of` time using the half-open interval
+`[valid_from, valid_until)`.
+
+Feature states are `candidate`, `established`, or `expired`. Candidate results
+remain queryable and explainable but do not enter formal `ProfileSnapshot`
+preferences. Explicit Memory is backed by a replayable assertion Evidence;
+inferred Memory is backed by Feature/Evidence provenance and starts as a
+candidate. When explicit/confirmed Memory disagrees with behavior, the explicit
+value is effective and the conflict retains both sides and their evidence.
+
+Incremental processing and full rebuild select the same exact pipeline and do not
+mix plugin versions. Rebuild replaces only the selected pipeline's derived
+projection; facts and historical observations remain. The detailed field,
+provenance, rebuild, and v0.2 compatibility rules are in
+[`inference-semantics.md`](inference-semantics.md).

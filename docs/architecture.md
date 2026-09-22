@@ -58,3 +58,21 @@ implicitly; a caller may explicitly retain a bounded, privacy-reviewed fragment 
 
 Every operation is scoped by `(tenant_id, namespace, subject_id)`. No repository
 operation accepts a subject ID without the complete scope.
+
+## v0.3 inference contract
+
+The v0.3 pipeline makes the derived boundary explicit. `Event`, `Entity`, and
+`Evidence` remain the source facts; `FeatureObservation` is an immutable,
+versioned observation; `FeatureState`, inferred Memory, and `ProfileSnapshot` are
+rebuildable projections. A projection may be replaced only within its selected
+Subject and exact pipeline name/version. It must not mutate the source fact or
+mix observations produced by different pipeline/plugin versions.
+
+The same exact pipeline, governance policy, resolver version, and explicit
+`as_of` timestamp are used by incremental processing and full rebuild. Incremental
+processing changes only the input set and job kind. Candidate FeatureState and
+candidate inferred Memory are explainable but are kept out of formal preferences;
+explicit/confirmed Memory wins a conflict while the opposing behavior and both
+evidence references remain visible. See
+[`inference-semantics.md`](inference-semantics.md) for the normative terms and
+v0.2 compatibility matrix.
