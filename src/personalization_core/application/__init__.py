@@ -12,6 +12,16 @@ from .dto import (
 )
 from .event_service import EventService
 from .feature_service import FeatureService
+from .input_mapping import (
+    InputMappingConfig,
+    InputMappingRule,
+    InputPath,
+    InputValueType,
+    MappingTarget,
+    ScopeBinding,
+    ScopeSource,
+    SubjectScopeMapping,
+)
 from .profile_service import ProfileService
 from .subject_service import SubjectService
 
@@ -27,7 +37,15 @@ __all__ = [
     "EventService",
     "FeatureProcessingResult",
     "FeatureService",
+    "InputMappingConfig",
+    "InputMappingRule",
+    "InputPath",
+    "InputValueType",
+    "MappingTarget",
     "ProfileRefreshOptions",
     "ProfileService",
+    "ScopeBinding",
+    "ScopeSource",
+    "SubjectScopeMapping",
     "SubjectService",
 ]

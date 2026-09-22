@@ -155,6 +155,24 @@ safe retry of the single-event POST.
 | Declarative mapping schema and executor | not implemented | Steps 2.2 and 2.3 |
 | Low-cost ingestion tutorial and migration guidance | not complete | Step 4.2 |
 
+## Declarative mapping schema (Step 2.2)
+
+`InputMappingConfig` is a validated, serializable description of a bounded
+payload conversion. It has a non-empty `name` and `version`, explicit
+`SubjectRef` scope bindings, and unique field rules for the whitelisted
+`Event`, `Entity`, and `Evidence` input fields. A rule selects either a safe
+dotted JSON path (at most five segments) or a constant, and may declare a
+required flag, default, and one of the supported type conversions.
+
+Subject scope must be explicit: each of `tenant_id`, `namespace`, and
+`subject_id` is sourced from the caller, a fixed value, or a bounded payload
+path. `tenant_id` cannot be sourced from an untrusted payload; this prevents a
+configuration from silently moving data across tenants. Subject fields are not
+ordinary rules and cannot be duplicated in the event/entity/evidence field
+list. The schema accepts no expressions, function calls, scripts, network
+requests, or derived Feature/Profile/Context fields. Step 2.3 will execute this
+configuration without changing these boundaries.
+
 This Step does not change runtime code, database models, migrations, Feature
 processing, Profile resolution, or Context algorithms.
 

@@ -37,6 +37,22 @@ provider, produce features, or access another subject. The adapter owns the
 Core does not invent those values. Simple callers may continue constructing
 `EventIngestionInput` directly, without installing an adapter.
 
+## Declarative mapping configuration
+
+When an external JSON shape only needs field selection and basic conversion,
+use `InputMappingConfig` from `personalization_core.application`. A config has
+`name`, `version`, explicit `scope` bindings for all three SubjectRef fields,
+and unique `fields` rules targeting only Event, Entity, or Evidence input
+fields. Each rule chooses one bounded dotted `path` (maximum five segments) or
+a `constant`, and can declare `required`, `default`, and `value_type`.
+
+The schema does not execute mappings. It rejects duplicate/unknown targets,
+unsafe paths and ambiguous source/default combinations before a future executor
+handles a payload. `tenant_id` cannot be read from an untrusted payload;
+configure it as caller-owned or fixed. Mapping configuration cannot express
+scripts, function calls, network requests, Feature/Profile/Context output, or
+any persistence operation.
+
 ## Feature extractor
 
 Implement the frozen protocol:
