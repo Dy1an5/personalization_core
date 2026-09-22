@@ -61,6 +61,22 @@ async def run(path: str | Path) -> None:
         )
         assert batch.created_count == 1
 
+        replay = await engine.events.ingest_event(
+            subject,
+            EventIngestionInput(
+                event=EventCreate(
+                    event_type="article.viewed",
+                    source="demo",
+                    idempotency_key="view-1",
+                    occurred_at=occurred_at,
+                    schema_version="1",
+                    polarity=Polarity.POSITIVE,
+                    properties={"topic": "python"},
+                )
+            ),
+        )
+        assert replay.status.value == "replayed"
+
         memory = await engine.memories.add(
             subject,
             MemoryCreateInput(

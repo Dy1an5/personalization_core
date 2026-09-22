@@ -58,23 +58,40 @@ async def main() -> None:
         subject_id=SubjectId("user-1"),
     )
 
+    occurred_at = datetime.now(UTC)
     async with PersonalizationEngine.from_sqlite(
         "./data/personalization.sqlite"
     ) as engine:
-        await engine.events.ingest_event(
+        created = await engine.events.ingest_event(
             subject,
             EventIngestionInput(
                 event=EventCreate(
                     event_type="article.viewed",
                     source="demo",
                     idempotency_key="view-1",
-                    occurred_at=datetime.now(UTC),
+                    occurred_at=occurred_at,
                     schema_version="1",
                     polarity=Polarity.POSITIVE,
                     properties={"topic": "python"},
                 )
             ),
         )
+        assert created.status.value == "created"
+
+        replayed = await engine.events.ingest_event(
+            subject,
+            EventIngestionInput(
+                event=EventCreate(
+                    event_type="article.viewed",
+                    source="demo",
+                    idempotency_key="view-1",
+                    occurred_at=occurred_at,
+                    schema_version="1",
+                    properties={"topic": "python"},
+                )
+            ),
+        )
+        assert replayed.status.value == "replayed"
 
         await engine.memories.add(
             subject,

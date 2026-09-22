@@ -7,10 +7,12 @@ facade; platform-specific concepts belong in the adapter package.
 
 from .application.dto import (
     EventIngestionInput,
+    EventIngestionResult,
+    EventIngestionStatus,
     FeatureProcessingResult,
     MemoryCreateInput,
 )
-from .domain.context import ContextRequest
+from .domain.context import ContextBundle, ContextRequest
 from .domain.entities import Entity, EntityCreate
 from .domain.enums import EvidenceSourceType, MemoryKind, Polarity
 from .domain.events import Event, EventCreate
@@ -44,6 +46,7 @@ PUBLIC_API_VERSION = "0.1.0"
 
 __all__ = [
     "ContextOperations",
+    "ContextBundle",
     "ContextRequest",
     "Entity",
     "EntityCreate",
@@ -51,6 +54,8 @@ __all__ = [
     "Event",
     "EventCreate",
     "EventIngestionInput",
+    "EventIngestionResult",
+    "EventIngestionStatus",
     "EventOperations",
     "Evidence",
     "EvidenceCreate",

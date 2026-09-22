@@ -100,12 +100,16 @@ class EventOperations:
         *,
         mode: BatchMode = BatchMode.ATOMIC,
     ) -> BatchIngestionResult:
+        """Persist a batch through EventService with created/replayed statuses."""
+
         self._engine._ensure_open()
         return await self._service.ingest_batch(subject, events, mode=mode)
 
     async def ingest_event(
         self, subject: SubjectRef, event: EventIngestionInput
     ) -> EventIngestionResult:
+        """Persist one generic Event and return a structured result."""
+
         self._engine._ensure_open()
         return await self._service.ingest_event(subject, event)
 
@@ -353,6 +357,8 @@ class ContextOperations:
         self._service = service
 
     async def resolve(self, request: ContextRequest) -> ContextBundle:
+        """Return a structured ContextBundle for the complete SubjectRef scope."""
+
         self._engine._ensure_open()
         return await self._service.resolve_context(request)
 

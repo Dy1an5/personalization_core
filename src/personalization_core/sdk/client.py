@@ -77,6 +77,8 @@ class SyncEventOperations:
         *,
         mode: BatchMode = BatchMode.ATOMIC,
     ) -> BatchIngestionResult:
+        """Synchronous wrapper for the Embedded EventService batch flow."""
+
         return self._client._run(
             lambda: self._client.engine.events.ingest_batch(subject, events, mode=mode)
         )
@@ -84,6 +86,8 @@ class SyncEventOperations:
     def ingest_event(
         self, subject: SubjectRef, event: EventIngestionInput
     ) -> EventIngestionResult:
+        """Synchronous wrapper returning created/replayed Event results."""
+
         return self._client._run(
             lambda: self._client.engine.events.ingest_event(subject, event)
         )
