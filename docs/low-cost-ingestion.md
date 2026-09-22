@@ -1,0 +1,186 @@
+# Low-cost ingestion baseline
+
+This document records the verified ingestion boundary at the start of v0.2.0.
+It is an audit of existing behavior, not a claim that every v0.2.0 feature is
+already implemented.
+
+## Audit identity
+
+- Audit date: 2026-09-22
+- Development branch: `v0.2.0`
+- Audited HEAD before this Step: `6528933a23422ba74a8f26fb2ff1aecee3e60353`
+- Release baseline tag: `v0.1.1`
+- Release baseline commit: `6a39e595227cd888abc7bb5c8f6d877b7b9c9106`
+- Runtime-code delta from `v0.1.1` to the audited HEAD: none
+
+The package metadata and `PUBLIC_API_VERSION` are still `0.1.0`. The release
+baseline is nevertheless the `v0.1.1` Git tag, as defined by `AGENTS.md`. This
+distinction is recorded here so later Steps do not confuse the release tag with
+the public contract version.
+
+## Existing input contract
+
+### Subject scope
+
+Every Application-layer operation receives a complete `SubjectRef` containing:
+
+| Field | Required | Current validation |
+| --- | --- | --- |
+| `tenant_id` | yes | trimmed, case-preserving, 1-100 characters |
+| `namespace` | yes | trimmed, case-preserving, 1-100 characters |
+| `subject_id` | yes | trimmed, case-preserving, 1-200 characters |
+
+The complete `(tenant_id, namespace, subject_id)` tuple is the logical isolation
+boundary. Repositories resolve that tuple to an internal subject primary key;
+event identity and entity identity are then scoped by that primary key.
+
+### Minimum event
+
+`EventIngestionInput` requires an `event` and accepts optional `evidence`.
+The existing `EventCreate` contract is:
+
+| Field | Required | Default/current meaning |
+| --- | --- | --- |
+| `event_type` | yes | non-empty, trimmed string |
+| `source` | yes | non-empty, trimmed string; part of idempotency scope |
+| `idempotency_key` | yes | non-empty, trimmed string; part of idempotency scope |
+| `occurred_at` | yes | timezone-aware datetime, normalized to UTC |
+| `schema_version` | yes | non-empty, trimmed string |
+| `entity` | no | `None`; optional scoped `EntityRef` |
+| `value` | no | `None` |
+| `polarity` | no | `unknown` |
+| `properties` | no | empty JSON object |
+
+The minimum Python input is therefore:
+
+```python
+EventIngestionInput(
+    event=EventCreate(
+        event_type="content.viewed",
+        source="my-app",
+        idempotency_key="view-20260922-001",
+        occurred_at=occurred_at,
+        schema_version="1",
+    )
+)
+```
+
+`SubjectRef` remains an explicit service argument and is not nested in the
+event. This prevents an event value from silently moving itself to another
+scope.
+
+### Optional Entity
+
+An Entity is upserted before an Event references it. The current
+`EntityCreate` requires `entity_type`, `external_id`, and `schema_version`, and
+accepts optional `attributes` and `content_text`. An Event may only reference an
+existing, non-deleted Entity whose `EntityRef.subject` exactly matches the
+Event's service-level `SubjectRef`.
+
+The model currently uses plain `str` for the three required string fields. The
+v0.2.0 plan's stricter non-empty contract is not yet implemented and must not be
+assumed by callers until the later contract Step is complete.
+
+### Optional Evidence
+
+When the caller omits Evidence, `EventService` creates Event evidence with an
+`event:<event-id>` source reference. When the caller supplies
+`EvidenceCreate`, the service preserves its source type, source reference,
+excerpt, metadata, and occurrence time, but always binds the persisted
+`event_id` and `subject` to the Event being created. A caller-provided
+`EvidenceCreate.event_id` cannot redirect the Evidence to another Event.
+
+`EvidenceCreate.source_ref` is currently a plain string and `occurred_at` is a
+plain `datetime`; the stricter non-empty and UTC contract described by the
+v0.2.0 plan is still pending.
+
+## Existing ingestion behavior
+
+All three user-facing entry types converge on `EventService.ingest_event`:
+
+```text
+Embedded PersonalizationEngine.events
+HTTP POST /v1/subjects/{subject_id}/events
+Remote SDK client.events
+                    |
+                    v
+          EventService.ingest_event
+                    |
+                    v
+       Subject + Event + Evidence stores
+```
+
+The verified behavior is:
+
+1. A missing Subject is created inside the Event transaction.
+2. An optional Entity reference is checked for exact Subject scope and
+   existence.
+3. Idempotency is scoped by `(SubjectRef, source, idempotency_key)`.
+4. The Event content digest covers `event_type`, `entity`, `value`, `polarity`,
+   `properties`, `occurred_at`, and `schema_version`.
+5. The same scope and same content returns `replayed` with the existing Event;
+   it does not create a second Event or Evidence.
+6. The same scope and different content raises `IdempotencyConflictError`.
+7. The Event and its Evidence are written in the same Unit of Work.
+
+The database reinforces these rules with unique constraints on the complete
+Subject tuple and on `(subject_pk, source, idempotency_key)`.
+
+## Existing entry points
+
+| Entry type | Existing location | Scope representation | Existing verification |
+| --- | --- | --- | --- |
+| Embedded async | `PersonalizationEngine.events.ingest_event(subject, input)` | complete `SubjectRef` argument | `tests/e2e/test_embedded_sdk.py` |
+| Embedded sync | `PersonalizationClient(engine).events.ingest_event(subject, input)` | complete `SubjectRef` argument | `tests/e2e/test_embedded_sdk.py` |
+| HTTP | `POST /v1/subjects/{subject_id}/events` | bearer tenant + `X-Namespace` + path subject; `X-Tenant-Id` cannot override bearer tenant | `tests/contract/api/test_api.py` |
+| Remote async | `AsyncPersonalizationClient.events.ingest_event(subject_id, input)` | tenant and namespace configured on client, subject in method argument | `tests/contract/sdk/test_remote_sdk.py` |
+| Remote sync | remote-mode `PersonalizationClient.events.ingest_event(subject_id, input)` | same wire contract as remote async | `tests/contract/sdk/test_remote_sdk.py` |
+
+The HTTP endpoint also requires an `Idempotency-Key` header equal to
+`event.idempotency_key`. It returns HTTP 201 for `created` and HTTP 200 for
+`replayed`. The Remote SDK derives that header from the Event input and allows
+safe retry of the single-event POST.
+
+## Verified baseline and v0.2.0 work remaining
+
+| Capability | Baseline status | Planned follow-up |
+| --- | --- | --- |
+| Complete SubjectRef scope | existing and verified | freeze validation in Step 1.1 |
+| Minimum generic Event | existing and verified | freeze strict public contract in Step 1.1 |
+| Optional Entity reference | existing and verified | stabilize validation and ingestion in Step 1.2 |
+| Default and explicit Evidence | existing and verified | stabilize validation and ingestion in Step 1.2 |
+| Replay/conflict behavior | existing and verified | unify cross-entry response/error semantics in Step 1.3 |
+| Embedded, HTTP, Remote SDK entry locations | existing and verified | add cross-entry acceptance matrix in Phase 3/4 |
+| Raw/normalized/derived field ownership | partially documented | freeze in Step 0.2 |
+| `GenericEventAdapter` | not implemented | Step 2.1 |
+| Declarative mapping schema and executor | not implemented | Steps 2.2 and 2.3 |
+| Low-cost ingestion tutorial and migration guidance | not complete | Step 4.2 |
+
+This Step does not change runtime code, database models, migrations, Feature
+processing, Profile resolution, or Context algorithms.
+
+## Reproducible verification
+
+Step 0.1 adds `tests/contract/test_v020_input_baseline.py`, covering:
+
+- actual required fields and defaults;
+- minimum Event ingestion and default Evidence;
+- optional Entity and caller Evidence;
+- replay and conflict;
+- tenant, namespace, and subject isolation;
+- rejection of a cross-scope Entity reference.
+
+The required verification commands are:
+
+```bash
+uv run pytest tests/contract/test_v020_input_baseline.py -q
+uv run pytest tests/unit/application/test_event_service.py tests/integration/sqlite/test_phase7_event_service.py -q
+```
+
+Related existing contract coverage remains in:
+
+- `tests/contract/test_phase18_public_and_schema.py`
+- `tests/contract/test_public_api_freeze.py`
+- `tests/contract/api/test_api.py`
+- `tests/contract/sdk/test_remote_sdk.py`
+- `tests/e2e/test_embedded_sdk.py`
