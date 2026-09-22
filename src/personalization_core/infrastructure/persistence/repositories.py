@@ -980,6 +980,8 @@ class SQLAlchemyFeatureRepository(FeatureRepository):
                 is None
             ):
                 raise InvalidArgumentError("evidence does not exist")
+        if state.confidence_factors is None:
+            raise InvalidArgumentError("state confidence factors are required")
         row = await self.session.scalar(
             select(FeatureStateRow).where(
                 FeatureStateRow.subject_pk == pk,
@@ -1035,6 +1037,30 @@ class SQLAlchemyFeatureRepository(FeatureRepository):
                 )
             )
         await _flush(self.session)
+
+    async def replace_states(
+        self,
+        subject: SubjectRef,
+        states: Sequence[FeatureState],
+        *,
+        pipeline_name: str,
+        pipeline_version: str,
+        dimension: str | None = None,
+    ) -> None:
+        pk = await _subject_pk(self.session, subject)
+        if pk is None:
+            raise InvalidArgumentError("subject does not exist")
+        conditions = [
+            FeatureStateRow.subject_pk == pk,
+            FeatureStateRow.pipeline_name == pipeline_name,
+            FeatureStateRow.pipeline_version == pipeline_version,
+        ]
+        if dimension is not None:
+            conditions.append(FeatureStateRow.dimension == dimension)
+        await self.session.execute(delete(FeatureStateRow).where(*conditions))
+        await _flush(self.session)
+        for state in states:
+            await self.upsert_state(subject, state)
 
     async def list_states(
         self, subject: SubjectRef, filters: FeatureStateFilter

@@ -9,6 +9,7 @@ from .dto import (
     EventPage,
     FeatureProcessingOptions,
     FeatureProcessingResult,
+    FeatureRebuildResult,
     ProfileRefreshOptions,
 )
 from .event_service import EventService
@@ -30,6 +31,7 @@ from .input_mapping import (
     map_input,
 )
 from .profile_service import ProfileService
+from .rebuild_service import FeatureRebuildService, RebuildService
 from .subject_service import SubjectService
 
 __all__ = [
@@ -46,6 +48,8 @@ __all__ = [
     "FeatureProcessingResult",
     "FeatureProcessingOptions",
     "FeatureService",
+    "FeatureRebuildResult",
+    "FeatureRebuildService",
     "InferencePipelineConfig",
     "InputMappingConfig",
     "InputMappingRule",
@@ -56,6 +60,7 @@ __all__ = [
     "ProfileRefreshOptions",
     "PluginRef",
     "ProfileService",
+    "RebuildService",
     "ScopeBinding",
     "ScopeSource",
     "SubjectScopeMapping",

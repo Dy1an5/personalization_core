@@ -152,6 +152,25 @@ class FeatureProcessingOptions(StrictFrozenDomainModel):
     pipeline: InferencePipelineConfig | None = None
 
 
+class FeatureRebuildResult(StrictFrozenDomainModel):
+    """Deterministic result summary for a versioned Feature projection rebuild."""
+
+    dimension: NonEmptyString | None = None
+    pipeline_name: NonEmptyString
+    pipeline_version: NonEmptyString
+    as_of: UtcDatetime
+    processed_event_count: int = Field(ge=0, strict=True)
+    created_observation_count: int = Field(ge=0, strict=True)
+    replayed_observation_count: int = Field(ge=0, strict=True)
+    updated_state_count: int = Field(ge=0, strict=True)
+    candidate_count: int = Field(ge=0, strict=True)
+    established_count: int = Field(ge=0, strict=True)
+    expired_count: int = Field(ge=0, strict=True)
+    source_watermark: UtcDatetime | None = None
+    projection_digest: NonEmptyString
+    run: ProcessingRun
+
+
 class ProfileRefreshOptions(StrictFrozenDomainModel):
     as_of: UtcDatetime | None = None
     use_case: NonEmptyString | None = None

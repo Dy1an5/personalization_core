@@ -229,6 +229,19 @@ class FeatureRepository(Protocol):
     async def upsert_state(self, subject: SubjectRef, state: FeatureState) -> None:
         raise NotImplementedError
 
+    async def replace_states(
+        self,
+        subject: SubjectRef,
+        states: Sequence[FeatureState],
+        *,
+        pipeline_name: str,
+        pipeline_version: str,
+        dimension: str | None = None,
+    ) -> None:
+        """Atomically replace one subject/pipeline projection within the UoW."""
+
+        raise NotImplementedError
+
     async def list_states(
         self, subject: SubjectRef, filters: FeatureStateFilter
     ) -> Sequence[FeatureState]:

@@ -1,13 +1,17 @@
 from __future__ import annotations
 
+import hashlib
+import json
 from collections import defaultdict
 from collections.abc import Sequence
+from datetime import datetime
 from uuid import UUID, uuid4
 
 from pydantic import ValidationError
 
 from personalization_core.application.inference_policy import InferencePipelineConfig
 from personalization_core.domain.entities import Entity
+from personalization_core.domain.enums import FeatureStateStatus
 from personalization_core.domain.errors import (
     DomainError,
     ErrorCode,
@@ -15,6 +19,7 @@ from personalization_core.domain.errors import (
     ProcessingFailedError,
     ProviderInvalidResponseError,
 )
+from personalization_core.domain.events import Event
 from personalization_core.domain.features import (
     FeatureObservation,
     FeatureObservationDraft,
@@ -34,7 +39,7 @@ from personalization_core.ports.repositories import (
 )
 from personalization_core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 
-from .dto import FeatureProcessingResult
+from .dto import FeatureProcessingResult, FeatureRebuildResult
 from .subject_service import SubjectService
 
 ALGORITHM_VERSION = "feature-engine-1.0"
@@ -200,6 +205,161 @@ class FeatureService:
             await self._mark_failed(subject, run, error)
             raise
 
+    async def rebuild(
+        self,
+        subject: SubjectRef,
+        *,
+        pipeline: InferencePipelineConfig | None = None,
+        as_of: datetime,
+        dimension: str | None = None,
+    ) -> FeatureRebuildResult:
+        """Rebuild one exact pipeline projection from the subject's events."""
+
+        as_of = self._validated_as_of(as_of)
+        normalized_dimension = None if dimension is None else dimension.strip()
+        if dimension is not None and not normalized_dimension:
+            raise InvalidArgumentError("dimension must not be blank")
+
+        effective_pipeline = self._effective_pipeline(pipeline)
+        run = await self._start_run(
+            subject, "feature.rebuild_subject", effective_pipeline
+        )
+        try:
+            async with self._uow_factory() as uow:
+                await self._subject_service.ensure_in_uow(uow, subject)
+                events: list[Event] = []
+                offset = 0
+                while True:
+                    page = list(
+                        await uow.events.list(
+                            subject, EventFilter(), Page(limit=200, offset=offset)
+                        )
+                    )
+                    if not page:
+                        break
+                    events.extend(page)
+                    if len(page) < 200:
+                        break
+                    offset += len(page)
+
+                created_count = 0
+                replayed_count = 0
+                for event in events:
+                    created, replayed, _ = await self._process_event_in_uow(
+                        uow,
+                        subject,
+                        event.id,
+                        effective_pipeline,
+                        as_of=as_of,
+                        aggregate=False,
+                    )
+                    created_count += created
+                    replayed_count += replayed
+
+                all_observations = list(
+                    await uow.features.list_observations(subject, normalized_dimension)
+                )
+                selected_observations = self._observations_for_pipeline(
+                    all_observations, effective_pipeline
+                )
+                dimensions = (
+                    [normalized_dimension]
+                    if normalized_dimension is not None
+                    else sorted({item.dimension for item in selected_observations})
+                )
+                states: list[FeatureState] = []
+                for current_dimension in dimensions:
+                    dimension_observations = [
+                        item
+                        for item in selected_observations
+                        if item.dimension == current_dimension
+                    ]
+                    states.extend(
+                        self._build_states_for_dimension(
+                            subject,
+                            current_dimension,
+                            dimension_observations,
+                            effective_pipeline,
+                            as_of=as_of,
+                            updated_at=as_of,
+                        )
+                    )
+
+                pipeline_name = self._state_pipeline_name(effective_pipeline)
+                pipeline_version = self._state_pipeline_version(effective_pipeline)
+                existing_states = list(
+                    await uow.features.list_states(
+                        subject,
+                        FeatureStateFilter(
+                            dimension=normalized_dimension,
+                            pipeline_name=pipeline_name,
+                            pipeline_version=pipeline_version,
+                        ),
+                    )
+                )
+                existing_keys = {
+                    (
+                        state.dimension,
+                        state.value_key,
+                        state.aggregator_name,
+                        state.algorithm_version,
+                    )
+                    for state in existing_states
+                }
+                state_keys = {
+                    (
+                        state.dimension,
+                        state.value_key,
+                        state.aggregator_name,
+                        state.algorithm_version,
+                    )
+                    for state in states
+                }
+                expired_count = len(existing_keys - state_keys)
+                await uow.features.replace_states(
+                    subject,
+                    states,
+                    pipeline_name=pipeline_name,
+                    pipeline_version=pipeline_version,
+                    dimension=normalized_dimension,
+                )
+
+                completed = run.model_copy(
+                    update={
+                        "status": ProcessingStatus.SUCCEEDED,
+                        "finished_at": self._clock.now(),
+                        "processed_count": len(events),
+                    }
+                )
+                await uow.processing_runs.update(subject, completed)
+                await uow.commit()
+                return FeatureRebuildResult(
+                    dimension=normalized_dimension,
+                    pipeline_name=pipeline_name,
+                    pipeline_version=pipeline_version,
+                    as_of=as_of,
+                    processed_event_count=len(events),
+                    created_observation_count=created_count,
+                    replayed_observation_count=replayed_count,
+                    updated_state_count=len(states),
+                    candidate_count=sum(
+                        state.status is FeatureStateStatus.CANDIDATE for state in states
+                    ),
+                    established_count=sum(
+                        state.status is FeatureStateStatus.ESTABLISHED
+                        for state in states
+                    ),
+                    expired_count=expired_count,
+                    source_watermark=(
+                        max((event.occurred_at for event in events), default=None)
+                    ),
+                    projection_digest=_projection_digest(states),
+                    run=completed,
+                )
+        except Exception as error:
+            await self._mark_failed(subject, run, error)
+            raise
+
     async def list_feature_states(
         self,
         subject: SubjectRef,
@@ -269,6 +429,9 @@ class FeatureService:
         subject: SubjectRef,
         event_id: UUID,
         pipeline: InferencePipelineConfig | None,
+        *,
+        as_of: datetime | None = None,
+        aggregate: bool = True,
     ) -> tuple[int, int, int]:
         event = await uow.events.get(subject, event_id)
         if event is None:
@@ -324,7 +487,7 @@ class FeatureService:
                     evidence_id=evidence[0].id,
                     extractor_name=extractor.name,
                     extractor_version=extractor.version,
-                    created_at=self._clock.now(),
+                    created_at=as_of or self._clock.now(),
                     **draft.model_dump(),
                 )
                 created = await self._save_observation_idempotently(
@@ -335,6 +498,10 @@ class FeatureService:
                 else:
                     replayed_count += 1
 
+        if not aggregate:
+            return created_count, replayed_count, 0
+
+        aggregation_as_of = as_of or self._clock.now()
         updated_count = 0
         for dimension in sorted(dimensions):
             observations = self._observations_for_pipeline(
@@ -342,7 +509,13 @@ class FeatureService:
                 pipeline,
             )
             updated_count += await self._rebuild_dimension_in_uow(
-                uow, subject, dimension, observations, pipeline
+                uow,
+                subject,
+                dimension,
+                observations,
+                pipeline,
+                as_of=aggregation_as_of,
+                updated_at=aggregation_as_of,
             )
         return created_count, replayed_count, updated_count
 
@@ -388,15 +561,47 @@ class FeatureService:
         dimension: str,
         observations: Sequence[FeatureObservation],
         pipeline: InferencePipelineConfig | None,
+        *,
+        as_of: datetime | None = None,
+        updated_at: datetime | None = None,
     ) -> int:
+        projection_as_of = as_of or self._clock.now()
+        projection_updated_at = updated_at or self._clock.now()
+        states = self._build_states_for_dimension(
+            subject,
+            dimension,
+            observations,
+            pipeline,
+            as_of=projection_as_of,
+            updated_at=projection_updated_at,
+        )
+        for state in states:
+            await uow.features.upsert_state(subject, state)
+        return len(states)
+
+    def _build_states_for_dimension(
+        self,
+        subject: SubjectRef,
+        dimension: str,
+        observations: Sequence[FeatureObservation],
+        pipeline: InferencePipelineConfig | None,
+        *,
+        as_of: datetime,
+        updated_at: datetime,
+    ) -> list[FeatureState]:
         grouped: defaultdict[str, list[FeatureObservation]] = defaultdict(list)
         for observation in observations:
             grouped[observation.value_key].append(observation)
 
-        updated_count = 0
+        states: list[FeatureState] = []
         for value_key in sorted(grouped):
             for aggregator in self._aggregators_for(dimension, pipeline):
-                draft = aggregator.aggregate(grouped[value_key], self._clock.now())
+                try:
+                    draft = aggregator.aggregate(grouped[value_key], as_of)
+                except ValueError as error:
+                    if str(error) == "no observations are valid at the requested as_of":
+                        continue
+                    raise
                 state_draft = self._validate_state_draft(draft, dimension, value_key)
                 state = FeatureState(
                     subject=subject,
@@ -404,12 +609,18 @@ class FeatureService:
                     algorithm_version=aggregator.version,
                     pipeline_name=self._state_pipeline_name(pipeline),
                     pipeline_version=self._state_pipeline_version(pipeline),
-                    updated_at=self._clock.now(),
+                    as_of=as_of,
+                    updated_at=updated_at,
                     **state_draft.model_dump(exclude_none=True),
                 )
-                await uow.features.upsert_state(subject, state)
-                updated_count += 1
-        return updated_count
+                states.append(state)
+        return states
+
+    @staticmethod
+    def _validated_as_of(as_of: datetime) -> datetime:
+        if as_of.tzinfo is None or as_of.utcoffset() is None:
+            raise InvalidArgumentError("as_of must be timezone-aware")
+        return as_of
 
     def _effective_pipeline(
         self, pipeline: InferencePipelineConfig | None
@@ -473,3 +684,28 @@ class FeatureService:
                 "aggregator returned a state for a different dimension or value"
             )
         return draft
+
+
+def _projection_digest(states: Sequence[FeatureState]) -> str:
+    payload = [
+        state.model_dump(mode="json")
+        for state in sorted(
+            states,
+            key=lambda item: (
+                item.dimension,
+                item.value_key,
+                item.aggregator_name,
+                item.algorithm_version,
+                item.pipeline_name,
+                item.pipeline_version,
+            ),
+        )
+    ]
+    canonical = json.dumps(
+        payload,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+    return hashlib.sha256(canonical).hexdigest()
