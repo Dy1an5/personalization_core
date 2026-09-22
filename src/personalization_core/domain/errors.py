@@ -45,6 +45,17 @@ class InvalidArgumentError(DomainError):
     code = ErrorCode.INVALID_ARGUMENT
 
 
+# Durable-job failures are aliases for the existing public invalid-input error.
+# Keeping aliases instead of adding new DomainError subclasses preserves the
+# v0.2 error-code/export contract until a later public API step introduces
+# dedicated HTTP error codes.
+DurableJobError = InvalidArgumentError
+JobTransitionError = InvalidArgumentError
+JobLeaseError = InvalidArgumentError
+JobNotReadyError = InvalidArgumentError
+JobPayloadError = InvalidArgumentError
+
+
 def build_input_mapping_error(
     *,
     config_name: str,

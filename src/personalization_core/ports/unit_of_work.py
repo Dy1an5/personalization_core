@@ -6,6 +6,7 @@ from typing import Protocol, runtime_checkable
 
 from personalization_core.domain.identifiers import SubjectRef
 
+from .job_queue import DurableJobQueue
 from .repositories import (
     EntityRepository,
     EventRepository,
@@ -55,6 +56,12 @@ class UnitOfWork(Protocol):
 
     @property
     def processing_runs(self) -> ProcessingRunRepository:
+        raise NotImplementedError
+
+    @property
+    def job_queue(self) -> DurableJobQueue:
+        """Durable queue sharing this unit of work transaction boundary."""
+
         raise NotImplementedError
 
     async def __aenter__(self) -> UnitOfWork:
