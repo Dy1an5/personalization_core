@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import re
 from enum import StrEnum
 from typing import Annotated
@@ -8,11 +9,21 @@ from uuid import UUID
 from pydantic import Field, StringConstraints, model_validator
 
 from .base import StrictFrozenDomainModel
+from .enums import (
+    MemoryAuthority,
+    MemoryKind,
+    MemoryScope,
+    Polarity,
+    ResolutionType,
+)
 from .features import FeatureState
 from .identifiers import SubjectRef
 from .memory import MemoryRecord
 from .profile import EvidenceReference, PreferenceConflict
-from .types import NonEmptyString, UtcDatetime
+from .types import JsonValue, NonEmptyString, UtcDatetime
+
+ContextScore = Annotated[float, Field(ge=-1.0, le=1.0, allow_inf_nan=False)]
+ContextConfidence = Annotated[float, Field(ge=0.0, le=1.0, allow_inf_nan=False)]
 
 
 class ContextSource(StrEnum):
@@ -96,6 +107,7 @@ _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 class ContextProvenance(StrictFrozenDomainModel):
     """Shared origin contract for every structured context item."""
 
+    source: ContextItemSource
     evidence_refs: list[EvidenceReference] = Field(min_length=1)
     valid_from: UtcDatetime | None = None
     valid_until: UtcDatetime | None = None
@@ -243,6 +255,188 @@ class ContextTruncation(StrictFrozenDomainModel):
         if self.mandatory_tokens <= budget:
             raise ValueError(
                 "mandatory_items_exceed_budget requires an over-budget mandatory total"
+            )
+        return self
+
+
+class ContextInterestHorizon(StrEnum):
+    RECENT = "recent"
+    LONG_TERM = "long_term"
+
+
+def _check_score_polarity(polarity: Polarity, score: float, *, label: str) -> None:
+    if polarity is Polarity.POSITIVE and score <= 0:
+        raise ValueError(f"{label} requires a positive score")
+    if polarity is Polarity.NEGATIVE and score >= 0:
+        raise ValueError(f"{label} requires a negative score")
+    if polarity in {Polarity.NEUTRAL, Polarity.UNKNOWN} and score != 0:
+        raise ValueError(f"{label} requires a zero score")
+
+
+def _sorted_unique_ids(ids: list[UUID]) -> list[UUID]:
+    return sorted(set(ids), key=str)
+
+
+class ContextPreference(StrictFrozenDomainModel):
+    """One explicit or behaviour-inferred preference coordinate."""
+
+    source: ContextItemSource
+    dimension: NonEmptyString
+    value_key: NonEmptyString
+    value: JsonValue | None = None
+    polarity: Polarity
+    score: ContextScore
+    confidence: ContextConfidence
+    memory_ids: list[UUID] = Field(default_factory=list[UUID])
+    feature_state_key: NonEmptyString | None = None
+    resolution: ResolutionType | None = None
+    provenance: ContextProvenance
+
+    @model_validator(mode="after")
+    def validate_preference(self) -> ContextPreference:
+        if self.source not in {ContextItemSource.EXPLICIT, ContextItemSource.INFERRED}:
+            raise ValueError(
+                "a preference source must be explicit or inferred, "
+                f"got {self.source.value}"
+            )
+        if self.source is not self.provenance.source:
+            raise ValueError("preference source must match its provenance source")
+        object.__setattr__(self, "memory_ids", _sorted_unique_ids(self.memory_ids))
+        _check_score_polarity(self.polarity, self.score, label="preference polarity")
+        if self.source is ContextItemSource.EXPLICIT:
+            if not self.memory_ids:
+                raise ValueError("an explicit preference requires a backing Memory")
+            if self.resolution not in {
+                ResolutionType.EXPLICIT_ONLY,
+                ResolutionType.ALIGNED,
+                ResolutionType.EXPLICIT_OVERRIDES_BEHAVIOR,
+                ResolutionType.UNRESOLVED_CONFLICT,
+            }:
+                raise ValueError("explicit preferences need a memory-backed resolution")
+        elif self.memory_ids or self.resolution is not ResolutionType.BEHAVIOR_ONLY:
+            raise ValueError(
+                "an inferred preference must be behaviour-only and carry no Memory"
+            )
+        if (
+            self.resolution is ResolutionType.BEHAVIOR_ONLY
+            and self.feature_state_key is None
+        ):
+            raise ValueError("a behaviour-only preference requires a FeatureState")
+        return self
+
+
+class ContextConstraint(StrictFrozenDomainModel):
+    """One mandatory explicit or confirmed constraint/instruction."""
+
+    memory_id: UUID
+    key: NonEmptyString
+    kind: MemoryKind
+    content: NonEmptyString
+    structured_value: dict[str, JsonValue] | None = None
+    authority: MemoryAuthority
+    scope: MemoryScope
+    scope_value: NonEmptyString | None = None
+    polarity: Polarity
+    score: ContextScore
+    confidence: ContextConfidence
+    provenance: ContextProvenance
+
+    @model_validator(mode="after")
+    def validate_constraint(self) -> ContextConstraint:
+        if self.kind not in {MemoryKind.CONSTRAINT, MemoryKind.INSTRUCTION}:
+            raise ValueError("a constraint must be a constraint or an instruction")
+        if self.authority not in {
+            MemoryAuthority.EXPLICIT,
+            MemoryAuthority.CONFIRMED,
+        }:
+            raise ValueError("a constraint must be explicit or confirmed")
+        if self.provenance.source is not ContextItemSource.CONSTRAINT:
+            raise ValueError("a constraint must be sourced as a constraint")
+        if self.scope == MemoryScope.GLOBAL:
+            if self.scope_value is not None:
+                raise ValueError("global scope requires scope_value=None")
+        elif self.scope_value is None:
+            raise ValueError(f"{self.scope.value} scope requires scope_value")
+        _check_score_polarity(self.polarity, self.score, label="constraint polarity")
+        return self
+
+
+class ContextInterest(StrictFrozenDomainModel):
+    """One short-term or long-term interest derived from a FeatureState."""
+
+    horizon: ContextInterestHorizon
+    dimension: NonEmptyString
+    value_key: NonEmptyString
+    value: JsonValue | None = None
+    polarity: Polarity
+    horizon_score: ContextScore
+    score: ContextScore
+    confidence: ContextConfidence
+    feature_state_key: NonEmptyString
+    aggregator_name: NonEmptyString
+    provenance: ContextProvenance
+
+    @model_validator(mode="after")
+    def validate_interest(self) -> ContextInterest:
+        _check_score_polarity(self.polarity, self.score, label="interest polarity")
+        if not math.isclose(
+            self.score,
+            self.horizon_score * self.confidence,
+            rel_tol=1e-9,
+            abs_tol=1e-12,
+        ):
+            raise ValueError("score must be the horizon score scaled by confidence")
+        if self.provenance.source is not ContextItemSource.FEATURE_STATE:
+            raise ValueError("an interest must be sourced from a FeatureState")
+        return self
+
+
+class ContextConflict(StrictFrozenDomainModel):
+    """An unreconciled explicit/behaviour coordinate; never silently dropped."""
+
+    dimension: NonEmptyString
+    value_key: NonEmptyString
+    memory_ids: list[UUID] = Field(min_length=1)
+    memory_polarity: Polarity
+    memory_confidence: ContextConfidence
+    memory_evidence_refs: list[EvidenceReference] = Field(min_length=1)
+    feature_state_key: NonEmptyString
+    behavior_polarity: Polarity
+    behavior_score: ContextScore
+    behavior_evidence_refs: list[EvidenceReference] = Field(min_length=1)
+    reason: NonEmptyString
+    algorithm_version: NonEmptyString
+    pipeline_name: NonEmptyString | None = None
+    pipeline_version: NonEmptyString | None = None
+    provenance: ContextProvenance
+
+    @model_validator(mode="after")
+    def validate_conflict(self) -> ContextConflict:
+        object.__setattr__(self, "memory_ids", _sorted_unique_ids(self.memory_ids))
+        object.__setattr__(
+            self,
+            "memory_evidence_refs",
+            sorted(set(self.memory_evidence_refs), key=str),
+        )
+        object.__setattr__(
+            self,
+            "behavior_evidence_refs",
+            sorted(set(self.behavior_evidence_refs), key=str),
+        )
+        if (
+            self.memory_polarity == self.behavior_polarity
+            and self.memory_polarity is not Polarity.UNKNOWN
+        ):
+            raise ValueError("equal known polarities are not a conflict")
+        _check_score_polarity(
+            self.behavior_polarity, self.behavior_score, label="behaviour polarity"
+        )
+        expected = sorted(
+            set(self.memory_evidence_refs) | set(self.behavior_evidence_refs), key=str
+        )
+        if self.provenance.evidence_refs != expected:
+            raise ValueError(
+                "conflict provenance must carry exactly both sides' evidence refs"
             )
         return self
 

@@ -54,10 +54,15 @@ V03_BUNDLE_KEYS = frozenset(
     }
 )
 
-V04_STEP_11_NAMES = (
+V04_PHASE_1_NAMES = (
     "ContextBuildMetadata",
+    "ContextConflict",
+    "ContextConstraint",
     "ContextInputSummary",
+    "ContextInterest",
+    "ContextInterestHorizon",
     "ContextItemSource",
+    "ContextPreference",
     "ContextProvenance",
     "ContextSection",
     "ContextSectionCounts",
@@ -70,6 +75,7 @@ V04_STEP_11_NAMES = (
 def provenance() -> ContextProvenance:
     return ContextProvenance.model_validate(
         {
+            "source": ContextItemSource.EXPLICIT,
             "evidence_refs": [f"evidence:{UUID(int=1)}"],
             "valid_from": NOW,
             "valid_until": None,
@@ -109,8 +115,29 @@ def build_metadata() -> ContextBuildMetadata:
     )
 
 
+def test_step_12_item_json_shapes_are_frozen() -> None:
+    from personalization_core.domain.context import (
+        ContextConflict,
+        ContextConstraint,
+        ContextInterest,
+        ContextPreference,
+    )
+
+    for model in (
+        ContextPreference,
+        ContextConstraint,
+        ContextInterest,
+        ContextConflict,
+    ):
+        assert model.__module__ == "personalization_core.domain.context"
+        assert model.model_config.get("extra") == "forbid"
+        assert model.model_config.get("frozen") is True
+        assert "provenance" in model.model_fields
+
+
 def test_step_11_json_shapes_are_frozen() -> None:
     assert set(provenance().model_dump(mode="json")) == {
+        "source",
         "evidence_refs",
         "valid_from",
         "valid_until",
@@ -190,7 +217,7 @@ def test_v04_types_round_trip_and_are_exported_from_the_package() -> None:
     ):
         assert type(model).model_validate_json(model.model_dump_json()) == model
 
-    for name in V04_STEP_11_NAMES:
+    for name in V04_PHASE_1_NAMES:
         assert name in domain.__all__
         assert name in public.PUBLIC_API_EXPORTS
         assert getattr(public, name) is getattr(domain, name)

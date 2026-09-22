@@ -83,6 +83,7 @@ string enums. JSON field names are lower-case snake_case; timestamps are RFC 333
 
 | Field | Rule |
 | --- | --- |
+| `source` | `explicit \| inferred \| feature_state \| constraint`; an item's own source must agree with it |
 | `evidence_refs` | `list["evidence:<uuid>"]`, non-empty, de-duplicated, sorted ascending by string |
 | `valid_from` / `valid_until` | UTC, half-open `valid_from <= t < valid_until`; when both present `valid_until > valid_from` |
 | `algorithm_version` | non-empty |
@@ -108,16 +109,18 @@ string enums. JSON field names are lower-case snake_case; timestamps are RFC 333
   (non-empty, length-capped by the same bound as Memory content), `structured_value | None`,
   `authority ∈ {explicit, confirmed}`, `scope`, `scope_value` (`None` iff `global`),
   `polarity`, `score`, `confidence`, `provenance`.
-- `ContextInterest`: `horizon ∈ {recent, long_term}`, `dimension`, `value_key`, `value_key`
-  scoping, `polarity`, `horizon_score` (the `short_term_score` or `long_term_score` of its own
-  horizon), `score` (ranking contribution `abs(horizon_score) * confidence`, sign preserved),
+- `ContextInterest`: `horizon ∈ {recent, long_term}`, `dimension`, `value_key`,
+  `value: JsonValue | None`, `polarity`, `horizon_score` (the `short_term_score` or
+  `long_term_score` of its own horizon), `score` (ranking contribution
+  `horizon_score * confidence`, sign preserved, validated against both inputs),
   `confidence`, `feature_state_key`, `aggregator_name`, `provenance`.
 - `ContextConflict`: `dimension`, `value_key`, memory side
-  (`memory_ids`, `memory_polarity`, `memory_confidence`), behaviour side
-  (`feature_state_key`, `behavior_polarity`, `behavior_score`), `reason`, both sides' evidence
-  refs merged into `provenance.evidence_refs`, `algorithm_version`, `pipeline_name`,
-  `pipeline_version`. Equal known polarities on the two sides are not a conflict and are
-  rejected (v0.3 rule, unchanged).
+  (`memory_ids`, `memory_polarity`, `memory_confidence`, `memory_evidence_refs`), behaviour side
+  (`feature_state_key`, `behavior_polarity`, `behavior_score`, `behavior_evidence_refs`),
+  `reason`, `algorithm_version`, `pipeline_name`, `pipeline_version`, `provenance`.
+  `provenance.evidence_refs` must equal exactly the union of both sides' evidence refs, so a
+  conflict can never claim evidence it does not explain. Equal known polarities on the two
+  sides are not a conflict and are rejected (v0.3 rule, unchanged).
 - `MemorySearchHit` keeps its v0.3 shape (`memory`, `score`, `sources`, `evidence_ids`,
   `matched_terms`) and `sources ⊆ {structured, full_text, vector, reranked}` stays exact.
 

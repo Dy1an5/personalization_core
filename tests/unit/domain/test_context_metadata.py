@@ -41,6 +41,7 @@ DOMAIN_CONTEXT_SOURCE = (
 
 def provenance(**overrides: object) -> ContextProvenance:
     payload: dict[str, object] = {
+        "source": ContextItemSource.EXPLICIT,
         "evidence_refs": [REF_A, REF_B],
         "algorithm_version": "profile-resolver-2.0",
         "pipeline_name": "explicit-memory",
@@ -401,4 +402,12 @@ def test_context_domain_module_stays_framework_free() -> None:
         elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
             imported.append(node.module)
     assert imported, "the domain module is expected to import something"
-    assert set(imported) <= {"__future__", "re", "enum", "typing", "uuid", "pydantic"}
+    assert set(imported) <= {
+        "__future__",
+        "math",
+        "re",
+        "enum",
+        "typing",
+        "uuid",
+        "pydantic",
+    }
