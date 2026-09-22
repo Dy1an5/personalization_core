@@ -1,0 +1,98 @@
+{
+  "dataset_version": "v0.3.0-inference-baseline-1",
+  "pipeline_version": "default@0.3.0",
+  "extractor_versions": ["precomputed-observation@1.0"],
+  "aggregator_versions": ["frequency@2.0", "recency_decay@2.0"],
+  "profile_algorithm_version": "profile-resolver-1.0",
+  "external_scenarios": [],
+  "inference_baseline": [
+    {
+      "case_id": "single-behavior-candidate",
+      "scenario": "one_behavior",
+      "expected_candidate_gate": true,
+      "observed_candidate_gate": true,
+      "expected_evidence_count": 1,
+      "observed_evidence_count": 1,
+      "rebuild_digest_before": "digest-single-behavior-v1",
+      "rebuild_digest_after": "digest-single-behavior-v1",
+      "confidence": 0.35,
+      "outcome_correct": true
+    },
+    {
+      "case_id": "consistent-behavior-established",
+      "scenario": "repeated_consistency",
+      "expected_candidate_gate": false,
+      "observed_candidate_gate": false,
+      "expected_evidence_count": 3,
+      "observed_evidence_count": 3,
+      "rebuild_digest_before": "digest-consistent-behavior-v1",
+      "rebuild_digest_after": "digest-consistent-behavior-v1",
+      "confidence": 0.82,
+      "outcome_correct": true
+    },
+    {
+      "case_id": "positive-negative-mix",
+      "scenario": "positive_negative_mix",
+      "expected_candidate_gate": false,
+      "observed_candidate_gate": false,
+      "expected_evidence_count": 4,
+      "observed_evidence_count": 4,
+      "rebuild_digest_before": "digest-mixed-polarity-v1",
+      "rebuild_digest_after": "digest-mixed-polarity-v1",
+      "confidence": 0.64,
+      "outcome_correct": true
+    },
+    {
+      "case_id": "recent-reversal",
+      "scenario": "recent_reversal",
+      "expected_candidate_gate": false,
+      "observed_candidate_gate": false,
+      "expected_evidence_count": 5,
+      "observed_evidence_count": 5,
+      "rebuild_digest_before": "digest-recent-reversal-v1",
+      "rebuild_digest_after": "digest-recent-reversal-v1",
+      "confidence": 0.71,
+      "outcome_correct": true
+    },
+    {
+      "case_id": "expired-interest",
+      "scenario": "expired",
+      "expected_candidate_gate": false,
+      "observed_candidate_gate": false,
+      "expected_evidence_count": 2,
+      "observed_evidence_count": 2,
+      "rebuild_digest_before": "digest-expired-interest-v1",
+      "rebuild_digest_after": "digest-expired-interest-v1",
+      "confidence": 0.12,
+      "outcome_correct": true
+    },
+    {
+      "case_id": "explicit-conflict-retained",
+      "scenario": "explicit_conflict",
+      "expected_candidate_gate": false,
+      "observed_candidate_gate": false,
+      "expected_explicit_precedence": true,
+      "observed_explicit_precedence": true,
+      "expected_conflict_retention": true,
+      "observed_conflict_retention": true,
+      "expected_evidence_count": 4,
+      "observed_evidence_count": 4,
+      "rebuild_digest_before": "digest-explicit-conflict-v1",
+      "rebuild_digest_after": "digest-explicit-conflict-v1",
+      "confidence": 0.92,
+      "outcome_correct": true
+    },
+    {
+      "case_id": "foreign-scope-excluded",
+      "scenario": "scope_negative",
+      "expected_candidate_gate": false,
+      "observed_candidate_gate": false,
+      "expected_evidence_count": 1,
+      "observed_evidence_count": 1,
+      "rebuild_digest_before": "digest-scope-negative-v1",
+      "rebuild_digest_after": "digest-scope-negative-v1",
+      "confidence": 0.08,
+      "outcome_correct": true
+    }
+  ]
+}

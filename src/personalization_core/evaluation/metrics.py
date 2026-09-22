@@ -7,6 +7,7 @@ from collections.abc import Iterable, Sequence
 from .models import (
     ConflictCase,
     ConstraintRetentionCase,
+    InferenceBaselineCase,
     MemoryExtractionCase,
     MetricResult,
     ProfileCase,
@@ -23,6 +24,8 @@ def _result(
     target: float,
     *,
     lower_is_better: bool = False,
+    definition: str = "ratio of the metric numerator to denominator",
+    sample_count: int = 1,
 ) -> MetricResult:
     if denominator <= 0:
         raise ValueError(f"{name} requires a positive denominator")
@@ -30,9 +33,11 @@ def _result(
     passed = value <= target if lower_is_better else value >= target
     return MetricResult(
         name=name,
+        definition=definition,
         value=value,
         numerator=float(numerator),
         denominator=float(denominator),
+        sample_count=sample_count,
         target=target,
         passed=passed,
     )
@@ -49,7 +54,14 @@ def memory_extraction_precision(
         _intersection_size(case.expected_keys, case.predicted_keys) for case in cases
     )
     predicted = sum(len(case.predicted_keys) for case in cases)
-    return _result("memory_extraction_precision", true_positive, predicted, target)
+    return _result(
+        "memory_extraction_precision",
+        true_positive,
+        predicted,
+        target,
+        definition="predicted memory keys that match the expected key set",
+        sample_count=len(cases),
+    )
 
 
 def memory_extraction_recall(
@@ -59,7 +71,14 @@ def memory_extraction_recall(
         _intersection_size(case.expected_keys, case.predicted_keys) for case in cases
     )
     expected = sum(len(case.expected_keys) for case in cases)
-    return _result("memory_extraction_recall", true_positive, expected, target)
+    return _result(
+        "memory_extraction_recall",
+        true_positive,
+        expected,
+        target,
+        definition="expected memory keys recovered by the prediction",
+        sample_count=len(cases),
+    )
 
 
 def _retrieval_k(cases: Sequence[RetrievalCase]) -> int:
@@ -77,7 +96,14 @@ def retrieval_recall_at_k(
         for case in cases
     )
     relevant = sum(len(case.relevant_ids) for case in cases)
-    return _result(name, hits, relevant, target)
+    return _result(
+        name,
+        hits,
+        relevant,
+        target,
+        definition=f"relevant retrieval ids retained in the first {k} ranks",
+        sample_count=len(cases),
+    )
 
 
 def retrieval_mrr(cases: Sequence[RetrievalCase], target: float = 0.85) -> MetricResult:
@@ -93,7 +119,14 @@ def retrieval_mrr(cases: Sequence[RetrievalCase], target: float = 0.85) -> Metri
             None,
         )
         reciprocal_sum += 0.0 if rank is None else 1.0 / rank
-    return _result("memory_retrieval_mrr", reciprocal_sum, len(cases), target)
+    return _result(
+        "memory_retrieval_mrr",
+        reciprocal_sum,
+        len(cases),
+        target,
+        definition="mean reciprocal rank of the first relevant retrieval",
+        sample_count=len(cases),
+    )
 
 
 def preference_conflict_accuracy(
@@ -102,7 +135,14 @@ def preference_conflict_accuracy(
     correct = sum(
         case.expected_resolution == case.observed_resolution for case in cases
     )
-    return _result("preference_conflict_accuracy", correct, len(cases), target)
+    return _result(
+        "preference_conflict_accuracy",
+        correct,
+        len(cases),
+        target,
+        definition="preference resolution values matching the expected resolution",
+        sample_count=len(cases),
+    )
 
 
 def context_constraint_retention(
@@ -112,7 +152,14 @@ def context_constraint_retention(
         _intersection_size(case.constraint_ids, case.retained_ids) for case in cases
     )
     constraints = sum(len(case.constraint_ids) for case in cases)
-    return _result("context_constraint_retention_rate", retained, constraints, target)
+    return _result(
+        "context_constraint_retention_rate",
+        retained,
+        constraints,
+        target,
+        definition="known context constraints retained by the result",
+        sample_count=len(cases),
+    )
 
 
 def _profile_changes(case: ProfileCase) -> set[str]:
@@ -138,7 +185,14 @@ def profile_stability(
         keys = before.keys() | after.keys()
         unchanged += sum(before.get(key) == after.get(key) for key in keys)
         coordinates += len(keys)
-    return _result("profile_stability", unchanged, coordinates, target)
+    return _result(
+        "profile_stability",
+        unchanged,
+        coordinates,
+        target,
+        definition="profile coordinates unchanged when no change is expected",
+        sample_count=len(cases),
+    )
 
 
 def profile_change_sensitivity(
@@ -153,7 +207,14 @@ def profile_change_sensitivity(
             detected += len(changes & set(case.expected_changed))
         elif not changes:
             detected += 1
-    return _result("profile_change_sensitivity", detected, expected, target)
+    return _result(
+        "profile_change_sensitivity",
+        detected,
+        expected,
+        target,
+        definition="expected profile changes detected without false change claims",
+        sample_count=len(cases),
+    )
 
 
 def tenant_isolation_leakage_rate(
@@ -167,6 +228,8 @@ def tenant_isolation_leakage_rate(
         returned,
         target,
         lower_is_better=True,
+        definition="returned ids outside the allowed scope",
+        sample_count=len(cases),
     )
 
 
@@ -176,4 +239,113 @@ def provider_failure_mapping_accuracy(
     correct = sum(
         case.expected_error_code == case.observed_error_code for case in cases
     )
-    return _result("provider_failure_mapping_accuracy", correct, len(cases), target)
+    return _result(
+        "provider_failure_mapping_accuracy",
+        correct,
+        len(cases),
+        target,
+        definition="provider failures mapped to their expected stable error code",
+        sample_count=len(cases),
+    )
+
+
+def _defined_cases(
+    cases: Sequence[InferenceBaselineCase],
+    expected: str,
+    observed: str,
+) -> list[InferenceBaselineCase]:
+    return [
+        case
+        for case in cases
+        if getattr(case, expected) is not None and getattr(case, observed) is not None
+    ]
+
+
+def candidate_gate_accuracy(
+    cases: Sequence[InferenceBaselineCase], target: float = 1.0
+) -> MetricResult:
+    correct = sum(
+        case.expected_candidate_gate == case.observed_candidate_gate for case in cases
+    )
+    return _result(
+        "candidate_gate_accuracy",
+        correct,
+        len(cases),
+        target,
+        definition="candidate versus non-candidate gate decisions matching the fixture",
+        sample_count=len(cases),
+    )
+
+
+def explicit_precedence_accuracy(
+    cases: Sequence[InferenceBaselineCase], target: float = 1.0
+) -> MetricResult:
+    selected = _defined_cases(
+        cases, "expected_explicit_precedence", "observed_explicit_precedence"
+    )
+    correct = sum(
+        case.expected_explicit_precedence == case.observed_explicit_precedence
+        for case in selected
+    )
+    return _result(
+        "explicit_precedence_accuracy",
+        correct,
+        len(selected),
+        target,
+        definition="explicit preference precedence decisions matching the fixture",
+        sample_count=len(selected),
+    )
+
+
+def conflict_retention_rate(
+    cases: Sequence[InferenceBaselineCase], target: float = 1.0
+) -> MetricResult:
+    selected = _defined_cases(
+        cases, "expected_conflict_retention", "observed_conflict_retention"
+    )
+    retained = sum(
+        case.expected_conflict_retention == case.observed_conflict_retention
+        for case in selected
+    )
+    return _result(
+        "conflict_retention_rate",
+        retained,
+        len(selected),
+        target,
+        definition="conflict retention decisions matching the fixture",
+        sample_count=len(selected),
+    )
+
+
+def evidence_coverage(
+    cases: Sequence[InferenceBaselineCase], target: float = 1.0
+) -> MetricResult:
+    covered = sum(
+        min(case.expected_evidence_count, case.observed_evidence_count)
+        for case in cases
+    )
+    expected = sum(case.expected_evidence_count for case in cases)
+    return _result(
+        "evidence_coverage",
+        covered,
+        expected,
+        target,
+        definition="expected evidence references covered by the derived result",
+        sample_count=len(cases),
+    )
+
+
+def rebuild_determinism(
+    cases: Sequence[InferenceBaselineCase], target: float = 1.0
+) -> MetricResult:
+    deterministic = sum(
+        case.rebuild_digest_before == case.rebuild_digest_after for case in cases
+    )
+    return _result(
+        "rebuild_determinism",
+        deterministic,
+        len(cases),
+        target,
+        definition="rebuild output digests that remain identical across repeated runs",
+        sample_count=len(cases),
+    )

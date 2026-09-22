@@ -17,6 +17,13 @@ def render_markdown(report: EvaluationReport) -> str:
         "",
         f"Overall: **{'PASS' if report.passed else 'FAIL'}**",
         "",
+        f"Dataset version: `{report.dataset_version}`",
+        f"Pipeline version: `{report.pipeline_version}`",
+        f"Extractor versions: `{', '.join(report.extractor_versions) or 'none'}`",
+        f"Aggregator versions: `{', '.join(report.aggregator_versions) or 'none'}`",
+        f"Profile algorithm version: `{report.profile_algorithm_version}`",
+        f"Sample count: **{report.sample_count}**",
+        "",
         "| Metric | Value | Target | Numerator | Denominator | Status |",
         "| --- | ---: | ---: | ---: | ---: | --- |",
     ]
@@ -32,6 +39,23 @@ def render_markdown(report: EvaluationReport) -> str:
                 status="PASS" if metric.passed else "FAIL",
             )
         )
+    if report.calibration:
+        lines.extend(
+            [
+                "",
+                "## Confidence calibration (descriptive)",
+                "",
+                "| Bin | Samples | Mean confidence | Empirical accuracy |",
+                "| --- | ---: | ---: | ---: |",
+            ]
+        )
+        for calibration in report.calibration:
+            lines.append(
+                f"| [{calibration.lower_bound:.1f}, {calibration.upper_bound:.1f}] | "
+                f"{calibration.sample_count} | {calibration.mean_confidence:.6f} | "
+                f"{calibration.empirical_accuracy:.6f} |"
+            )
+        lines.append("\nCalibration is descriptive only and does not affect PASS/FAIL.")
     return "\n".join(lines) + "\n"
 
 

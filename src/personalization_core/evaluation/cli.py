@@ -17,7 +17,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--dataset",
         type=Path,
-        help="JSON dataset file or directory containing minimal.json",
+        help=(
+            "JSON dataset file or directory containing minimal.json or a "
+            "versioned inference baseline"
+        ),
     )
     parser.add_argument("--json-out", type=Path, help="Write JSON report to this path")
     parser.add_argument(

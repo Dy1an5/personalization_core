@@ -132,14 +132,74 @@ class ProviderFailureCase(_EvaluationModel):
     observed_error_code: NonEmptyString
 
 
+class InferenceBaselineCase(_EvaluationModel):
+    """One deterministic, precomputed v0.3 inference baseline scenario."""
+
+    case_id: NonEmptyString
+    scenario: NonEmptyString
+    expected_candidate_gate: bool
+    observed_candidate_gate: bool
+    expected_explicit_precedence: bool | None = None
+    observed_explicit_precedence: bool | None = None
+    expected_conflict_retention: bool | None = None
+    observed_conflict_retention: bool | None = None
+    expected_evidence_count: int = Field(ge=1, strict=True)
+    observed_evidence_count: int = Field(ge=0, strict=True)
+    rebuild_digest_before: NonEmptyString
+    rebuild_digest_after: NonEmptyString
+    confidence: float = Field(ge=0.0, le=1.0, allow_inf_nan=False)
+    outcome_correct: bool
+
+    @model_validator(mode="after")
+    def validate_optional_pairs(self) -> Self:
+        if (self.expected_explicit_precedence is None) != (
+            self.observed_explicit_precedence is None
+        ):
+            raise ValueError(
+                "expected_explicit_precedence and observed_explicit_precedence "
+                "must be provided together"
+            )
+        if (self.expected_conflict_retention is None) != (
+            self.observed_conflict_retention is None
+        ):
+            raise ValueError(
+                "expected_conflict_retention and observed_conflict_retention "
+                "must be provided together"
+            )
+        return self
+
+
 class EvaluationDataset(_EvaluationModel):
-    memory_extraction: list[MemoryExtractionCase] = Field(min_length=1)
-    memory_retrieval: list[RetrievalCase] = Field(min_length=1)
-    preference_conflicts: list[ConflictCase] = Field(min_length=1)
-    constraint_retention: list[ConstraintRetentionCase] = Field(min_length=1)
-    profiles: list[ProfileCase] = Field(min_length=1)
-    tenant_isolation: list[TenantIsolationCase] = Field(min_length=1)
-    provider_failures: list[ProviderFailureCase] = Field(min_length=1)
+    dataset_version: NonEmptyString = "legacy-1"
+    pipeline_version: NonEmptyString = "unspecified"
+    extractor_versions: list[NonEmptyString] = Field(
+        default_factory=list[NonEmptyString]
+    )
+    aggregator_versions: list[NonEmptyString] = Field(
+        default_factory=list[NonEmptyString]
+    )
+    profile_algorithm_version: NonEmptyString = "unspecified"
+    external_scenarios: list[NonEmptyString] = Field(
+        default_factory=list[NonEmptyString]
+    )
+    memory_extraction: list[MemoryExtractionCase] = Field(
+        default_factory=list[MemoryExtractionCase]
+    )
+    memory_retrieval: list[RetrievalCase] = Field(default_factory=list[RetrievalCase])
+    preference_conflicts: list[ConflictCase] = Field(default_factory=list[ConflictCase])
+    constraint_retention: list[ConstraintRetentionCase] = Field(
+        default_factory=list[ConstraintRetentionCase]
+    )
+    profiles: list[ProfileCase] = Field(default_factory=list[ProfileCase])
+    tenant_isolation: list[TenantIsolationCase] = Field(
+        default_factory=list[TenantIsolationCase]
+    )
+    provider_failures: list[ProviderFailureCase] = Field(
+        default_factory=list[ProviderFailureCase]
+    )
+    inference_baseline: list[InferenceBaselineCase] = Field(
+        default_factory=list[InferenceBaselineCase]
+    )
 
     @model_validator(mode="after")
     def validate_case_ids(self) -> Self:
@@ -154,14 +214,33 @@ class EvaluationDataset(_EvaluationModel):
         }
         for name, cases in collections.items():
             _require_unique([case.case_id for case in cases], f"{name} case_id")
+        _require_unique(
+            [case.case_id for case in self.inference_baseline],
+            "inference_baseline case_id",
+        )
+        if not any(
+            (
+                self.memory_extraction,
+                self.memory_retrieval,
+                self.preference_conflicts,
+                self.constraint_retention,
+                self.profiles,
+                self.tenant_isolation,
+                self.provider_failures,
+                self.inference_baseline,
+            )
+        ):
+            raise ValueError("evaluation dataset must contain at least one case")
         return self
 
 
 class MetricResult(_EvaluationModel):
     name: NonEmptyString
+    definition: NonEmptyString = "ratio of the metric numerator to denominator"
     value: float = Field(ge=0.0, le=1.0, allow_inf_nan=False)
     numerator: float = Field(ge=0.0, allow_inf_nan=False)
     denominator: float = Field(gt=0.0, allow_inf_nan=False)
+    sample_count: int = Field(default=1, ge=1, strict=True)
     target: float = Field(ge=0.0, le=1.0, allow_inf_nan=False)
     passed: bool
 
@@ -172,9 +251,39 @@ class MetricResult(_EvaluationModel):
         return self
 
 
+class CalibrationBin(_EvaluationModel):
+    """Descriptive confidence calibration bin; it never affects pass/fail."""
+
+    lower_bound: float = Field(ge=0.0, le=1.0, allow_inf_nan=False)
+    upper_bound: float = Field(ge=0.0, le=1.0, allow_inf_nan=False)
+    sample_count: int = Field(ge=1, strict=True)
+    mean_confidence: float = Field(ge=0.0, le=1.0, allow_inf_nan=False)
+    empirical_accuracy: float = Field(ge=0.0, le=1.0, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def validate_bounds(self) -> Self:
+        if self.lower_bound >= self.upper_bound:
+            raise ValueError("calibration lower_bound must be below upper_bound")
+        return self
+
+
 class EvaluationReport(_EvaluationModel):
     dataset_name: NonEmptyString = "evaluation"
+    dataset_version: NonEmptyString = "legacy-1"
+    pipeline_version: NonEmptyString = "unspecified"
+    extractor_versions: list[NonEmptyString] = Field(
+        default_factory=list[NonEmptyString]
+    )
+    aggregator_versions: list[NonEmptyString] = Field(
+        default_factory=list[NonEmptyString]
+    )
+    profile_algorithm_version: NonEmptyString = "unspecified"
+    external_scenarios: list[NonEmptyString] = Field(
+        default_factory=list[NonEmptyString]
+    )
+    sample_count: int = Field(ge=1, strict=True)
     metrics: list[MetricResult] = Field(min_length=1)
+    calibration: list[CalibrationBin] = Field(default_factory=list[CalibrationBin])
 
     @model_validator(mode="after")
     def validate_metrics(self) -> Self:
@@ -188,9 +297,11 @@ class EvaluationReport(_EvaluationModel):
 
 __all__ = [
     "ConflictCase",
+    "CalibrationBin",
     "ConstraintRetentionCase",
     "EvaluationDataset",
     "EvaluationReport",
+    "InferenceBaselineCase",
     "MemoryExtractionCase",
     "MetricResult",
     "ProfileCase",
