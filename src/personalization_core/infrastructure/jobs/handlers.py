@@ -95,6 +95,7 @@ class InferenceJobHandlers:
             job.subject,
             payload.event_id,
             pipeline=self._pipeline(job),
+            enqueue_followups=True,
         )
 
     async def rebuild_subject(self, job: DurableJob) -> object:
@@ -104,6 +105,7 @@ class InferenceJobHandlers:
             pipeline=self._pipeline(job),
             as_of=payload.as_of,
             dimension=payload.dimension,
+            enqueue_followups=True,
         )
 
     async def rebuild_profile(self, job: DurableJob) -> object:

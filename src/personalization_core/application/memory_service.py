@@ -66,6 +66,7 @@ from .dto import (
     MemoryPage,
     MemoryPatchInput,
 )
+from .job_service import JobService
 from .memory_projection_service import (
     append_memory_assertion,
     ensure_assertion_evidence,
@@ -105,6 +106,7 @@ class MemoryService:
         confirmation_policy: MemoryConfirmationPolicy | None = None,
         audit_sink: AuditSink | None = None,
         retention_hook: RetentionHook | None = None,
+        job_service: JobService | None = None,
     ) -> None:
         self._uow_factory = uow_factory
         self._clock = clock
@@ -121,6 +123,7 @@ class MemoryService:
         )
         self._audit_sink = audit_sink
         self._retention_hook = retention_hook
+        self._job_service = job_service
 
     async def _emit(
         self, subject: SubjectRef, action: str, **metadata: JsonValue
@@ -172,6 +175,8 @@ class MemoryService:
                     actor=input.actor,
                     reason=input.reason,
                 )
+                if self._job_service is not None:
+                    await self._job_service.enqueue_profile_rebuild_in_uow(uow, subject)
                 await uow.commit()
                 result = memory
                 action = "update"
@@ -243,6 +248,8 @@ class MemoryService:
                 await self._record_revision(
                     uow, memory, actor=input.actor, reason=input.reason
                 )
+                if self._job_service is not None:
+                    await self._job_service.enqueue_profile_rebuild_in_uow(uow, subject)
                 await uow.commit()
                 result = memory
                 action = "create" if existing is None else "update"
@@ -381,6 +388,8 @@ class MemoryService:
             await self._record_revision(
                 uow, updated, actor=patch.actor, reason=patch.reason
             )
+            if self._job_service is not None:
+                await self._job_service.enqueue_profile_rebuild_in_uow(uow, subject)
             await uow.commit()
         await self._emit(
             subject,
@@ -413,6 +422,8 @@ class MemoryService:
                 now=self._clock.now(),
             )
             await self._save_transition(uow, subject, result, actor, reason)
+            if self._job_service is not None:
+                await self._job_service.enqueue_profile_rebuild_in_uow(uow, subject)
             await uow.commit()
         await self._emit(
             subject,
@@ -443,6 +454,8 @@ class MemoryService:
                 now=self._clock.now(),
             )
             await self._save_transition(uow, subject, result, actor, reason)
+            if self._job_service is not None:
+                await self._job_service.enqueue_profile_rebuild_in_uow(uow, subject)
             await uow.commit()
         await self._emit(
             subject,
@@ -488,6 +501,8 @@ class MemoryService:
                 now=self._clock.now(),
             )
             await self._save_transition(uow, subject, result, actor, reason)
+            if self._job_service is not None:
+                await self._job_service.enqueue_profile_rebuild_in_uow(uow, subject)
             await uow.commit()
         await self._emit(
             subject,

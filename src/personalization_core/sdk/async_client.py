@@ -28,6 +28,7 @@ from personalization_core.application.dto import (
 )
 from personalization_core.application.event_service import EventService
 from personalization_core.application.feature_service import FeatureService
+from personalization_core.application.job_service import JobService
 from personalization_core.application.memory_service import MemoryService
 from personalization_core.application.profile_service import ProfileService
 from personalization_core.application.subject_service import SubjectService
@@ -458,6 +459,7 @@ class PersonalizationEngine:
         feature_registry: FeatureExtractorRegistry | None = None,
     ) -> PersonalizationEngine:
         active_clock = clock or SystemClock()
+        job_service = JobService(active_clock, uow_factory)
         active_token_store = purge_token_store or InMemoryPurgeTokenStore()
         active_full_text_index = full_text_index or SimpleFullTextIndex()
         active_audit_sink = audit_sink
@@ -483,6 +485,7 @@ class PersonalizationEngine:
             subject_service,
             audit_sink=active_audit_sink,
             retention_hook=retention_hook,
+            job_service=job_service,
         )
         memory_service = MemoryService(
             uow_factory,
@@ -491,6 +494,7 @@ class PersonalizationEngine:
             extractor=memory_extractor,
             audit_sink=active_audit_sink,
             retention_hook=retention_hook,
+            job_service=job_service,
         )
         profile_service = ProfileService(uow_factory, active_clock, subject_service)
         context_service = ContextService(
@@ -510,6 +514,7 @@ class PersonalizationEngine:
             subject_service,
             feature_registry or FeatureExtractorRegistry.with_builtins(),
             metrics=metrics,
+            job_service=job_service,
         )
         return cls(
             uow_factory=uow_factory,

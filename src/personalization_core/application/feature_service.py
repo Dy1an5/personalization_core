@@ -44,6 +44,7 @@ from personalization_core.ports.repositories import (
 from personalization_core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 
 from .dto import FeatureProcessingResult, FeatureRebuildResult
+from .job_service import JobService
 from .subject_service import SubjectService
 
 ALGORITHM_VERSION = "feature-engine-1.0"
@@ -58,6 +59,7 @@ class FeatureService:
         registry: FeatureExtractorRegistry,
         metrics: MetricsSink | None = None,
         pipeline_config: InferencePipelineConfig | None = None,
+        job_service: JobService | None = None,
     ) -> None:
         self._uow_factory = uow_factory
         self._clock = clock
@@ -65,6 +67,7 @@ class FeatureService:
         self._registry = registry
         self._metrics = metrics
         self._pipeline_config = pipeline_config
+        self._job_service = job_service
 
     async def process_event(
         self,
@@ -72,6 +75,7 @@ class FeatureService:
         event_id: UUID,
         *,
         pipeline: InferencePipelineConfig | None = None,
+        enqueue_followups: bool = False,
     ) -> FeatureProcessingResult:
         effective_pipeline = self._effective_pipeline(pipeline)
         run = await self._start_run(
@@ -91,6 +95,10 @@ class FeatureService:
                     }
                 )
                 await uow.processing_runs.update(subject, completed)
+                if enqueue_followups and self._job_service is not None:
+                    await self._job_service.enqueue_feature_followups(
+                        uow, subject, pipeline=effective_pipeline
+                    )
                 await uow.commit()
                 return FeatureProcessingResult(
                     event_id=event_id,
@@ -216,6 +224,7 @@ class FeatureService:
         pipeline: InferencePipelineConfig | None = None,
         as_of: datetime,
         dimension: str | None = None,
+        enqueue_followups: bool = False,
     ) -> FeatureRebuildResult:
         """Rebuild one exact pipeline projection from the subject's events."""
 
@@ -336,6 +345,10 @@ class FeatureService:
                     }
                 )
                 await uow.processing_runs.update(subject, completed)
+                if enqueue_followups and self._job_service is not None:
+                    await self._job_service.enqueue_feature_followups(
+                        uow, subject, pipeline=effective_pipeline
+                    )
                 await uow.commit()
                 return FeatureRebuildResult(
                     dimension=normalized_dimension,

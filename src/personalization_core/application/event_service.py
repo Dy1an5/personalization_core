@@ -42,6 +42,7 @@ from .dto import (
     EventIngestionStatus,
     EventPage,
 )
+from .job_service import JobService
 from .subject_service import SubjectService
 
 
@@ -53,12 +54,14 @@ class EventService:
         subject_service: SubjectService,
         audit_sink: AuditSink | None = None,
         retention_hook: RetentionHook | None = None,
+        job_service: JobService | None = None,
     ) -> None:
         self._uow_factory = uow_factory
         self._clock = clock
         self._subject_service = subject_service
         self._audit_sink = audit_sink
         self._retention_hook = retention_hook
+        self._job_service = job_service
 
     async def _emit(
         self, subject: SubjectRef, action: str, **metadata: JsonValue
@@ -120,6 +123,13 @@ class EventService:
                 created_subject = await uow.subjects.get_by_ref(subject) is None
                 await self._subject_service.ensure_in_uow(uow, subject)
                 result = await self._ingest_one_in_uow(uow, subject, event_input)
+                if (
+                    result.status is EventIngestionStatus.CREATED
+                    and self._job_service is not None
+                ):
+                    await self._job_service.enqueue_feature_process_event(
+                        uow, subject, result.event.id
+                    )
                 await uow.commit()
         except InvalidArgumentError as error:
             return await self._retry_idempotency_race(subject, event_input, error)
@@ -291,6 +301,13 @@ class EventService:
             items = []
             for index, item in enumerate(events):
                 result = await self._ingest_one_in_uow(uow, subject, item)
+                if (
+                    result.status is EventIngestionStatus.CREATED
+                    and self._job_service is not None
+                ):
+                    await self._job_service.enqueue_feature_process_event(
+                        uow, subject, result.event.id
+                    )
                 items.append(self._item_from_result(index, result))
             await uow.commit()
         if created_subject:

@@ -39,6 +39,7 @@ from .input_mapping import (
     SubjectScopeMapping,
     map_input,
 )
+from .job_service import JobService
 from .memory_consolidation_service import MemoryConsolidationService
 from .memory_projection_service import MemoryProjectionService, RebuildMemoryService
 from .profile_service import ProfileService
@@ -68,6 +69,7 @@ __all__ = [
     "RebuildMemoryService",
     "FeatureRebuildService",
     "InferencePipelineConfig",
+    "JobService",
     "InputMappingConfig",
     "InputMappingRule",
     "InputPath",
