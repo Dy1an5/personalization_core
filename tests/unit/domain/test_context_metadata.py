@@ -195,9 +195,9 @@ def test_build_metadata_round_trips_and_reports_versions_and_profile() -> None:
     assert payload["as_of"] == "2026-09-19T00:00:00Z"
     assert payload["profile_id"] == str(UUID(int=700))
     assert payload["input_summary"]["memory_count"] == 3
-    assert ContextBuildMetadata.model_validate_json(
-        metadata.model_dump_json()
-    ) == metadata
+    assert (
+        ContextBuildMetadata.model_validate_json(metadata.model_dump_json()) == metadata
+    )
     assert ContextBuildMetadata.model_validate(metadata.model_dump()) == metadata
 
 

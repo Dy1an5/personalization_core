@@ -46,4 +46,6 @@ def test_openapi_release_baseline_has_no_breaking_operation_removals() -> None:
     assert info["version"] == "0.3.0"
     for path, methods in expected.items():
         assert path in actual, f"removed OpenAPI path: {path}"
-        assert methods <= actual[path], f"removed OpenAPI operation: {path} {methods - actual[path]}"
+        assert methods <= actual[path], (
+            f"removed OpenAPI operation: {path} {methods - actual[path]}"
+        )
