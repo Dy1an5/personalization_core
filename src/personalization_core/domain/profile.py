@@ -134,7 +134,14 @@ def compare_authority(left: object, right: object) -> int:
 
 def feature_state_key(state: FeatureState) -> str:
     return json.dumps(
-        [state.dimension, state.value_key, state.aggregator_name],
+        [
+            state.dimension,
+            state.value_key,
+            state.aggregator_name,
+            state.algorithm_version,
+            state.pipeline_name,
+            state.pipeline_version,
+        ],
         ensure_ascii=False,
         separators=(",", ":"),
     )

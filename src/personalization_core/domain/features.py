@@ -1,12 +1,13 @@
 from __future__ import annotations
 
-from typing import Annotated
+import json
+from typing import Annotated, cast
 from uuid import UUID
 
-from pydantic import Field, model_validator
+from pydantic import Field, TypeAdapter, ValidationInfo, model_validator
 
 from .base import StrictFrozenDomainModel
-from .enums import Polarity
+from .enums import FeatureStateStatus, Polarity
 from .identifiers import SubjectRef
 from .types import JsonValue, NonEmptyString, UtcDatetime
 
@@ -55,6 +56,45 @@ class FeatureConfidence(StrictFrozenDomainModel):
     model_confidence: ModelConfidence
     consistency: Consistency
     overall: SignalFactor
+
+
+def _legacy_feature_confidence(data: dict[str, object]) -> FeatureConfidence | None:
+    raw_confidence = data.get("confidence")
+    raw_long_score = data.get("long_term_score")
+    raw_short_score = data.get("short_term_score")
+    raw_counts: tuple[object | None, ...] = tuple(
+        data.get(field)
+        for field in (
+            "positive_evidence_count",
+            "negative_evidence_count",
+            "neutral_evidence_count",
+        )
+    )
+    if isinstance(raw_confidence, bool) or not isinstance(raw_confidence, (int, float)):
+        return None
+    if isinstance(raw_long_score, bool) or not isinstance(raw_long_score, (int, float)):
+        return None
+    if isinstance(raw_short_score, bool) or not isinstance(
+        raw_short_score, (int, float)
+    ):
+        return None
+    if any(
+        isinstance(count, bool) or not isinstance(count, int) for count in raw_counts
+    ):
+        return None
+
+    counts = tuple(cast(int, count) for count in raw_counts)
+    evidence_count = sum(counts)
+    consistency = max(counts) / evidence_count if evidence_count else 0.0
+    return FeatureConfidence(
+        source_reliability=1.0,
+        behavior_strength=max(abs(float(raw_long_score)), abs(float(raw_short_score))),
+        evidence_sufficiency=min(1.0, evidence_count / 5),
+        temporal_freshness=1.0,
+        model_confidence=float(raw_confidence),
+        consistency=consistency,
+        overall=float(raw_confidence),
+    )
 
 
 class FeatureObservationDraft(StrictFrozenDomainModel):
@@ -145,6 +185,67 @@ class FeatureStateDraft(StrictFrozenDomainModel):
 
 class FeatureState(FeatureStateDraft):
     subject: SubjectRef
+    status: FeatureStateStatus = FeatureStateStatus.CANDIDATE
+    confidence_factors: FeatureConfidence
+    as_of: UtcDatetime
+    valid_from: UtcDatetime | None = None
+    valid_until: UtcDatetime | None = None
+    pipeline_name: NonEmptyString
+    pipeline_version: NonEmptyString
     aggregator_name: NonEmptyString
     algorithm_version: NonEmptyString
     updated_at: UtcDatetime
+
+    @model_validator(mode="before")
+    @classmethod
+    def populate_legacy_defaults(cls, data: object, info: ValidationInfo) -> object:
+        if not isinstance(data, dict):
+            return data
+        raw_data = cast(dict[str, object], data)
+        values = dict(raw_data)
+        if info.mode == "json":
+            for field in (
+                "first_evidence_at",
+                "last_evidence_at",
+                "as_of",
+                "valid_from",
+                "valid_until",
+                "updated_at",
+            ):
+                value = values.get(field)
+                if isinstance(value, str):
+                    values[field] = TypeAdapter(UtcDatetime).validate_json(
+                        json.dumps(value)
+                    )
+        if values.get("confidence_factors") is None:
+            factors = _legacy_feature_confidence(values)
+            if factors is not None:
+                values["confidence_factors"] = factors
+        if values.get("as_of") is None and values.get("updated_at") is not None:
+            values["as_of"] = values["updated_at"]
+        if (
+            values.get("valid_from") is None
+            and values.get("first_evidence_at") is not None
+        ):
+            values["valid_from"] = values["first_evidence_at"]
+        values.setdefault("pipeline_name", "legacy")
+        values.setdefault("pipeline_version", "0.2.0")
+        return values
+
+    @model_validator(mode="after")
+    def validate_state_semantics(self) -> FeatureState:
+        if self.confidence != self.confidence_factors.overall:
+            raise ValueError("confidence must equal confidence_factors.overall")
+
+        effective_valid_from = self.valid_from or self.first_evidence_at
+        if self.valid_until is not None and self.valid_until <= effective_valid_from:
+            raise ValueError("valid_until must be later than valid_from")
+        if effective_valid_from > self.as_of:
+            raise ValueError("valid_from cannot be later than as_of")
+
+        if self.status is FeatureStateStatus.EXPIRED:
+            if self.valid_until is None or self.valid_until > self.as_of:
+                raise ValueError("expired state requires an ended validity window")
+        elif self.valid_until is not None and self.valid_until <= self.as_of:
+            raise ValueError("active state cannot have an ended validity window")
+        return self
