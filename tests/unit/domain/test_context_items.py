@@ -187,8 +187,8 @@ def test_inferred_preference_cannot_carry_memories_or_a_candidate_signal() -> No
         inferred_preference(resolution=ResolutionType.ALIGNED)
     with pytest.raises(ValidationError, match="provenance source"):
         inferred_preference(provenance=prov(ContextItemSource.EXPLICIT))
-    # A ProfileCandidate signal ("candidate_behavior") is not a representable resolution,
-    # so a candidate can never be dressed up as a formal inferred preference.
+    # A ProfileCandidate signal ("candidate_behavior") is not a representable
+    # resolution, so a candidate can never be dressed up as a formal preference.
     with pytest.raises(ValidationError):
         inferred_preference(resolution="candidate_behavior")
 

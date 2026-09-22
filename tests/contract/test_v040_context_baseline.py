@@ -600,9 +600,7 @@ async def test_estimated_tokens_cover_memory_content_only() -> None:
     assert OTHER_EVIDENCE in bundle.evidence_ids
 
 
-async def test_interests_rank_by_confidence_weighted_score_and_drop_expired_states() -> (
-    None
-):
+async def test_interests_rank_by_weighted_score_and_drop_expired() -> None:
     # Declared v0.4 change (contract §10): FeatureState sections are now filtered by
     # lifecycle and validity, so an expired state no longer leaks into the output.
     # A not-yet-valid FeatureState cannot be constructed at all (valid_from <= as_of).

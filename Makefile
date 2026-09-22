@@ -1,13 +1,13 @@
 .PHONY: check fix test-matrix build release-check
 
 fix: 
-	uv run ruff format .
-	uv run ruff check --fix .
+	uv run ruff format src tests
+	uv run ruff check --fix src tests
 
 
 check:
-	uv run ruff format --check .
-	uv run ruff check .
+	uv run ruff format --check src tests
+	uv run ruff check src tests
 	uv run pyright
 	uv run pytest -m unit
 

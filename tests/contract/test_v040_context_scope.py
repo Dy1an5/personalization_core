@@ -272,9 +272,7 @@ async def test_every_repository_read_stays_inside_the_requested_subject_scope() 
     assert any(call.endswith("ProfileRepository.get_latest") for call in calls)
 
 
-async def test_as_of_is_resolved_once_and_drives_memory_conflict_and_interest_cutoffs() -> (
-    None
-):
+async def test_as_of_is_resolved_once_and_drives_all_cutoffs() -> None:
     factory = InMemoryUnitOfWorkFactory()
     async with factory() as uow:
         await uow.subjects.add(_subject(REQUESTED, 1))
