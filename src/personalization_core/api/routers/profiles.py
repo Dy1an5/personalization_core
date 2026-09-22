@@ -20,6 +20,18 @@ async def refresh_profile(
     return success_response(request, result)
 
 
+@router.post("/subjects/{subject_id}/profiles:rebuild", status_code=202)
+async def rebuild_profile(
+    request: Request,
+    subject: SubjectDependency,
+    body: ProfileRefreshRequest | None = None,
+):
+    runtime = get_runtime(request)
+    options = body.to_domain() if body is not None else None
+    result = await runtime.engine.enqueue_profile_rebuild(subject, options)
+    return success_response(request, result, 202)
+
+
 @router.get("/subjects/{subject_id}/profiles/latest")
 async def latest_profile(request: Request, subject: SubjectDependency):
     runtime = get_runtime(request)

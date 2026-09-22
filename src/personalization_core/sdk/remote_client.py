@@ -17,6 +17,8 @@ from personalization_core.application.dto import (
     EventIngestionResult,
     EventPage,
     ExportEntity,
+    JobAccepted,
+    JobStatusView,
     MemoryCreateInput,
     MemoryExtractionResult,
     MemoryPage,
@@ -488,6 +490,22 @@ class ProfileRemoteOperations(_OperationGroup):
             response_type=ProfileSnapshot,
         )
 
+    async def rebuild(
+        self,
+        subject_id: str,
+        options: ProfileRefreshOptions | None = None,
+        *,
+        request_id: str | None = None,
+    ) -> JobAccepted:
+        return await self._client._request(
+            "POST",
+            f"/subjects/{subject_id}/profiles:rebuild",
+            json_body=_json_model(options),
+            request_id=request_id,
+            response_type=JobAccepted,
+            retryable=True,
+        )
+
     async def get_latest(
         self, subject_id: str, *, request_id: str | None = None
     ) -> ProfileSnapshot | None:
@@ -546,6 +564,22 @@ class ProfileRemoteOperations(_OperationGroup):
         self, subject_id: str, left: int, right: int, **kwargs: Any
     ) -> ProfileDiff:
         return await self.compare(subject_id, left, right, **kwargs)
+
+
+class JobRemoteOperations(_OperationGroup):
+    async def get(
+        self,
+        subject_id: str,
+        job_id: UUID,
+        *,
+        request_id: str | None = None,
+    ) -> JobStatusView | None:
+        return await self._client._request(
+            "GET",
+            f"/subjects/{subject_id}/jobs/{job_id}",
+            request_id=request_id,
+            response_type=JobStatusView,
+        )
 
 
 class ContextRemoteOperations(_OperationGroup):
@@ -726,6 +760,7 @@ class AsyncPersonalizationClient:
         self.events = EventRemoteOperations(self)
         self.memories = MemoryRemoteOperations(self)
         self.profiles = ProfileRemoteOperations(self)
+        self.jobs = JobRemoteOperations(self)
         self.context = ContextRemoteOperations(self)
         self.preferences = PreferencesRemoteOperations(self)
         self.subjects = SubjectRemoteOperations(self)

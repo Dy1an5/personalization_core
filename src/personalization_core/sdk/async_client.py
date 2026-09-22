@@ -18,6 +18,8 @@ from personalization_core.application.dto import (
     EventIngestionResult,
     EventPage,
     FeatureProcessingResult,
+    JobAccepted,
+    JobStatusView,
     MemoryCreateInput,
     MemoryExtractionResult,
     MemoryPage,
@@ -40,7 +42,7 @@ from personalization_core.domain.context import ContextBundle, ContextRequest
 from personalization_core.domain.entities import Entity, EntityCreate
 from personalization_core.domain.features import FeatureState
 from personalization_core.domain.identifiers import SubjectRef
-from personalization_core.domain.jobs import ProcessingRun
+from personalization_core.domain.jobs import DurableJob, ProcessingRun
 from personalization_core.domain.memory import MemoryRecord
 from personalization_core.domain.profile import ProfileDiff, ProfileSnapshot
 from personalization_core.domain.subjects import Subject
@@ -328,6 +330,12 @@ class ProfileOperations:
         self._engine._ensure_open()
         return await self._service.refresh_profile(subject, options)
 
+    async def rebuild(
+        self, subject: SubjectRef, options: ProfileRefreshOptions | None = None
+    ) -> JobAccepted:
+        self._engine._ensure_open()
+        return await self._engine.enqueue_profile_rebuild(subject, options)
+
     async def get_latest(self, subject: SubjectRef) -> ProfileSnapshot | None:
         self._engine._ensure_open()
         return await self._service.get_latest_profile(subject)
@@ -359,6 +367,15 @@ class ProfileOperations:
         self, subject: SubjectRef, left: int, right: int
     ) -> ProfileDiff:
         return await self.compare(subject, left, right)
+
+
+class JobOperations:
+    def __init__(self, engine: PersonalizationEngine) -> None:
+        self._engine = engine
+
+    async def get(self, subject: SubjectRef, job_id: UUID) -> JobStatusView | None:
+        self._engine._ensure_open()
+        return await self._engine.get_job(subject, job_id)
 
 
 class ContextOperations:
@@ -407,6 +424,30 @@ class SubjectOperations:
 _T = TypeVar("_T")
 
 
+def _job_accepted(job: DurableJob) -> JobAccepted:
+    return JobAccepted(
+        id=job.id,
+        kind=job.kind,
+        status=job.status,
+        created_at=job.created_at,
+    )
+
+
+def _job_status_view(job: DurableJob) -> JobStatusView:
+    return JobStatusView(
+        id=job.id,
+        kind=job.kind,
+        status=job.status,
+        attempts=job.attempts,
+        max_attempts=job.max_attempts,
+        available_at=job.available_at,
+        created_at=job.created_at,
+        updated_at=job.updated_at,
+        finished_at=job.finished_at,
+        last_error_code=job.last_error_code,
+    )
+
+
 class PersonalizationEngine:
     """Async embedded facade over the existing application services."""
 
@@ -424,6 +465,7 @@ class PersonalizationEngine:
         engine: AsyncEngine | None = None,
         owns_engine: bool = False,
         schema_initializer: _SchemaInitializer | None = None,
+        job_service: JobService | None = None,
         job_worker: JobWorker | None = None,
         metrics: MetricsRegistry | None = None,
     ) -> None:
@@ -433,6 +475,7 @@ class PersonalizationEngine:
         self._engine = engine
         self._owns_engine = owns_engine
         self._schema_initializer = schema_initializer
+        self._job_service = job_service
         self._job_worker = job_worker
         self._job_worker_task: asyncio.Task[None] | None = None
         self._metrics = metrics or MetricsRegistry()
@@ -451,6 +494,7 @@ class PersonalizationEngine:
         )
         self.memories = MemoryOperations(self, memory_service)
         self.profiles = ProfileOperations(self, profile_service)
+        self.jobs = JobOperations(self)
         self.context = ContextOperations(self, context_service)
         self.subjects = SubjectOperations(self, subject_service)
 
@@ -555,6 +599,7 @@ class PersonalizationEngine:
             context_service=context_service,
             feature_service=feature_service,
             engine=engine,
+            job_service=job_service,
             job_worker=job_worker,
             metrics=active_metrics,
         )
@@ -701,6 +746,29 @@ class PersonalizationEngine:
         )
         await self.refresh_job_metrics()
         return result
+
+    async def enqueue_profile_rebuild(
+        self,
+        subject: SubjectRef,
+        options: ProfileRefreshOptions | None = None,
+    ) -> JobAccepted:
+        self._ensure_open()
+        if self._job_service is None:
+            raise RuntimeError("job service is not configured")
+        active_options = options or ProfileRefreshOptions()
+        job = await self._job_service.enqueue_profile_rebuild(
+            subject,
+            as_of=active_options.as_of,
+            horizon=active_options.horizon,
+        )
+        return _job_accepted(job)
+
+    async def get_job(self, subject: SubjectRef, job_id: UUID) -> JobStatusView | None:
+        self._ensure_open()
+        if self._job_service is None:
+            raise RuntimeError("job service is not configured")
+        job = await self._job_service.get_job(subject, job_id)
+        return None if job is None else _job_status_view(job)
 
     async def start_job_worker(
         self,

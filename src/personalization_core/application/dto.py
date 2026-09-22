@@ -18,7 +18,7 @@ from personalization_core.domain.events import Event, EventCreate
 from personalization_core.domain.evidence import Evidence, EvidenceCreate
 from personalization_core.domain.features import FeatureObservation, FeatureState
 from personalization_core.domain.identifiers import SubjectRef
-from personalization_core.domain.jobs import ProcessingRun
+from personalization_core.domain.jobs import JobKind, JobStatus, ProcessingRun
 from personalization_core.domain.memory import (
     MemoryRecord,
     MemoryRevision,
@@ -169,6 +169,26 @@ class FeatureProcessingOptions(StrictFrozenDomainModel):
     """Optional exact pipeline binding for Feature extraction operations."""
 
     pipeline: InferencePipelineConfig | None = None
+
+
+class JobAccepted(StrictFrozenDomainModel):
+    id: UUID
+    kind: JobKind
+    status: JobStatus
+    created_at: UtcDatetime
+
+
+class JobStatusView(StrictFrozenDomainModel):
+    id: UUID
+    kind: JobKind
+    status: JobStatus
+    attempts: int = Field(ge=0, strict=True)
+    max_attempts: int = Field(ge=1, strict=True)
+    available_at: UtcDatetime
+    created_at: UtcDatetime
+    updated_at: UtcDatetime
+    finished_at: UtcDatetime | None = None
+    last_error_code: NonEmptyString | None = None
 
 
 class FeatureRebuildResult(StrictFrozenDomainModel):

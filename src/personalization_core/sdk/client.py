@@ -15,6 +15,8 @@ from personalization_core.application.dto import (
     EventIngestionResult,
     EventPage,
     FeatureProcessingResult,
+    JobAccepted,
+    JobStatusView,
     MemoryCreateInput,
     MemoryExtractionResult,
     MemoryPage,
@@ -244,6 +246,13 @@ class SyncProfileOperations:
             lambda: self._client.engine.profiles.refresh(subject, options)
         )
 
+    def rebuild(
+        self, subject: SubjectRef, options: ProfileRefreshOptions | None = None
+    ) -> JobAccepted:
+        return self._client._run(
+            lambda: self._client.engine.profiles.rebuild(subject, options)
+        )
+
     def get_latest(self, subject: SubjectRef) -> ProfileSnapshot | None:
         return self._client._run(
             lambda: self._client.engine.profiles.get_latest(subject)
@@ -266,6 +275,14 @@ class SyncContextOperations:
 
     def resolve(self, request: ContextRequest) -> ContextBundle:
         return self._client._run(lambda: self._client.engine.context.resolve(request))
+
+
+class SyncJobOperations:
+    def __init__(self, client: PersonalizationClient) -> None:
+        self._client = client
+
+    def get(self, subject: SubjectRef, job_id: UUID) -> JobStatusView | None:
+        return self._client._run(lambda: self._client.engine.jobs.get(subject, job_id))
 
 
 class SyncSubjectOperations:
@@ -333,6 +350,7 @@ class PersonalizationClient:
             self.events = _SyncRemoteGroup(self, remote.events)
             self.memories = _SyncRemoteGroup(self, remote.memories)
             self.profiles = _SyncRemoteGroup(self, remote.profiles)
+            self.jobs = _SyncRemoteGroup(self, remote.jobs)
             self.context = _SyncRemoteGroup(self, remote.context)
             self.health = _SyncRemoteGroup(self, remote.health)
             self.preferences = _SyncRemoteGroup(self, remote.preferences)
@@ -344,6 +362,7 @@ class PersonalizationClient:
         self.features = SyncFeatureOperations(self)
         self.memories = SyncMemoryOperations(self)
         self.profiles = SyncProfileOperations(self)
+        self.jobs = SyncJobOperations(self)
         self.context = SyncContextOperations(self)
         self.subjects = SyncSubjectOperations(self)
 

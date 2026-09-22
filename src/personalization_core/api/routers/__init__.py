@@ -1,3 +1,11 @@
-from . import context, events, health, memories, profiles, subjects
+from . import context, events, health, jobs, memories, profiles, subjects
 
-__all__ = ["context", "events", "health", "memories", "profiles", "subjects"]
+__all__ = [
+    "context",
+    "events",
+    "health",
+    "jobs",
+    "memories",
+    "profiles",
+    "subjects",
+]

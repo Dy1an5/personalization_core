@@ -7,7 +7,6 @@ from typing import get_type_hints
 
 import personalization_core.public as public
 
-
 EXPECTED_PUBLIC_API_VERSION = "0.2.0"
 EXPECTED_PUBLIC_EXPORTS = (
     "ContextOperations",
@@ -33,6 +32,11 @@ EXPECTED_PUBLIC_EXPORTS = (
     "FeatureProcessingResult",
     "FeatureState",
     "GenericEventAdapter",
+    "JobAccepted",
+    "JobKind",
+    "JobOperations",
+    "JobStatus",
+    "JobStatusView",
     "JsonValue",
     "MemoryOperations",
     "MemoryCreateInput",
@@ -41,6 +45,9 @@ EXPECTED_PUBLIC_EXPORTS = (
     "PersonalizationEngine",
     "Polarity",
     "PreferenceTarget",
+    "ProfileCandidate",
+    "ProfileDiff",
+    "ProfileSnapshot",
     "PUBLIC_API_VERSION",
     "ProcessingRun",
     "ProfileOperations",

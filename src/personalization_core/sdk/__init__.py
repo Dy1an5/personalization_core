@@ -2,6 +2,7 @@ from .async_client import (
     ContextOperations,
     EventOperations,
     FeatureOperations,
+    JobOperations,
     MemoryOperations,
     PersonalizationEngine,
     ProfileOperations,
@@ -12,6 +13,7 @@ from .async_client import (
 from .client import (
     PersonalizationClient,
     SyncFeatureOperations,
+    SyncJobOperations,
     SyncPersonalizationClient,
 )
 from .errors import (
@@ -42,6 +44,7 @@ __all__ = [
     "AsyncPersonalizationClient",
     "AsyncRemotePersonalizationClient",
     "MemoryOperations",
+    "JobOperations",
     "PersonalizationClient",
     "PersonalizationEngine",
     "ProfileOperations",
@@ -65,6 +68,7 @@ __all__ = [
     "SyncClientInAsyncContextError",
     "SyncPersonalizationClient",
     "SyncFeatureOperations",
+    "SyncJobOperations",
     "SystemClock",
     "from_components",
 ]

@@ -12,6 +12,7 @@ class ErrorCode(StrEnum):
     SUBJECT_DELETED = "SUBJECT_DELETED"
     ENTITY_NOT_FOUND = "ENTITY_NOT_FOUND"
     MEMORY_NOT_FOUND = "MEMORY_NOT_FOUND"
+    JOB_NOT_FOUND = "JOB_NOT_FOUND"
     MEMORY_ERROR = "MEMORY_ERROR"
     MEMORY_PROTECTION_ERROR = "MEMORY_PROTECTION_ERROR"
     MEMORY_TRANSITION_ERROR = "MEMORY_TRANSITION_ERROR"
@@ -97,6 +98,10 @@ class EntityNotFoundError(DomainError):
 
 class MemoryNotFoundError(DomainError):
     code = ErrorCode.MEMORY_NOT_FOUND
+
+
+class JobNotFoundError(DomainError):
+    code = ErrorCode.JOB_NOT_FOUND
 
 
 class MemoryError(DomainError):

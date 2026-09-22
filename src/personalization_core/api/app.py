@@ -20,7 +20,7 @@ from .auth import Authenticator
 from .dependencies import ApiRuntime
 from .errors import install_exception_handlers
 from .models import MAX_BODY_BYTES
-from .routers import context, events, health, memories, profiles, subjects
+from .routers import context, events, health, jobs, memories, profiles, subjects
 
 
 class RequestContextMiddleware:
@@ -144,6 +144,7 @@ def create_app(
     app.add_middleware(RequestContextMiddleware, metrics=active_metrics)
     install_exception_handlers(app)
     app.include_router(health.router, prefix="/v1")
+    app.include_router(jobs.router, prefix="/v1")
     app.include_router(events.router, prefix="/v1")
     app.include_router(memories.router, prefix="/v1")
     app.include_router(profiles.router, prefix="/v1")

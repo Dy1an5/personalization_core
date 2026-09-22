@@ -121,6 +121,37 @@ class JobService:
             await uow.commit()
             return job
 
+    async def enqueue_profile_rebuild(
+        self,
+        subject: SubjectRef,
+        *,
+        as_of: datetime | None = None,
+        horizon: str = "long_term",
+    ) -> DurableJob:
+        if self._uow_factory is None:
+            raise InvalidArgumentError("durable job queue is not configured")
+        async with self._uow_factory() as uow:
+            stored_subject = await uow.subjects.get_by_ref(subject)
+            if stored_subject is None:
+                raise SubjectNotFoundError("subject does not exist")
+            if stored_subject.deleted_at is not None:
+                raise SubjectDeletedError("subject is deleted")
+            job = await self.enqueue_profile_rebuild_in_uow(
+                uow, subject, horizon=horizon, as_of=as_of
+            )
+            if job is None:
+                raise InvalidArgumentError("durable job queue is not configured")
+            await uow.commit()
+            return job
+
+    async def get_job(self, subject: SubjectRef, job_id: UUID) -> DurableJob | None:
+        if self._uow_factory is None:
+            raise InvalidArgumentError("durable job queue is not configured")
+        async with self._uow_factory() as uow:
+            job = await uow.job_queue.get(subject, job_id)
+            await uow.commit()
+            return job
+
     async def _enqueue(
         self,
         uow: UnitOfWork,

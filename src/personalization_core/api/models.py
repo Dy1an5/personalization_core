@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import (
     BaseModel,
@@ -158,6 +158,7 @@ class MemoryActionRequest(ApiModel):
 
 class ProfileRefreshRequest(ApiModel):
     as_of: datetime | None = None
+    horizon: Literal["long_term", "short_term"] = "long_term"
     use_case: NonEmptyApiString | None = None
     topic: NonEmptyApiString | None = None
     entity: NonEmptyApiString | None = None

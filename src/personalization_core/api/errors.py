@@ -26,6 +26,7 @@ ERROR_STATUS: Mapping[ErrorCode, int] = {
     ErrorCode.SUBJECT_DELETED: 410,
     ErrorCode.ENTITY_NOT_FOUND: 404,
     ErrorCode.MEMORY_NOT_FOUND: 404,
+    ErrorCode.JOB_NOT_FOUND: 404,
     ErrorCode.MEMORY_ERROR: 500,
     ErrorCode.MEMORY_PROTECTION_ERROR: 409,
     ErrorCode.MEMORY_TRANSITION_ERROR: 409,

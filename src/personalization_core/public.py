@@ -10,6 +10,8 @@ from .application.dto import (
     EventIngestionResult,
     EventIngestionStatus,
     FeatureProcessingResult,
+    JobAccepted,
+    JobStatusView,
     MemoryCreateInput,
 )
 from .domain.context import ContextBundle, ContextRequest
@@ -25,8 +27,9 @@ from .domain.identifiers import (
     SubjectRef,
     TenantId,
 )
-from .domain.jobs import ProcessingRun
+from .domain.jobs import JobKind, JobStatus, ProcessingRun
 from .domain.memory import PreferenceTarget
+from .domain.profile import ProfileCandidate, ProfileDiff, ProfileSnapshot
 from .domain.types import JsonValue, UtcDatetime
 from .plugins.contracts import FeatureAggregator, FeatureExtractor
 from .plugins.registry import FeatureExtractorRegistry
@@ -35,6 +38,7 @@ from .sdk.async_client import (
     ContextOperations,
     EventOperations,
     FeatureOperations,
+    JobOperations,
     MemoryOperations,
     PersonalizationEngine,
     ProfileOperations,
@@ -68,6 +72,11 @@ __all__ = [
     "FeatureProcessingResult",
     "FeatureState",
     "GenericEventAdapter",
+    "JobAccepted",
+    "JobKind",
+    "JobOperations",
+    "JobStatus",
+    "JobStatusView",
     "JsonValue",
     "MemoryOperations",
     "MemoryCreateInput",
@@ -76,6 +85,9 @@ __all__ = [
     "PersonalizationEngine",
     "Polarity",
     "PreferenceTarget",
+    "ProfileCandidate",
+    "ProfileDiff",
+    "ProfileSnapshot",
     "PUBLIC_API_VERSION",
     "ProcessingRun",
     "ProfileOperations",
