@@ -86,6 +86,7 @@ async def test_sqlite_queue_dedup_lifecycle_and_scope_isolation(
             now=NOW + timedelta(seconds=10),
             lease_duration=timedelta(minutes=2),
         )
+        assert extended.lease_token is not None
         completed = await uow.job_queue.complete(
             subject,
             first.id,

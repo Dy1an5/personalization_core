@@ -12,7 +12,11 @@ from personalization_core.domain.enums import (
 )
 from personalization_core.domain.events import Event, EventCreate
 from personalization_core.domain.evidence import EvidenceCreate
-from personalization_core.domain.features import FeatureObservation, FeatureState
+from personalization_core.domain.features import (
+    FeatureConfidence,
+    FeatureObservation,
+    FeatureState,
+)
 from personalization_core.domain.identifiers import (
     Namespace,
     SubjectId,
@@ -107,6 +111,18 @@ def test_derived_objects_leave_the_source_event_unchanged() -> None:
         long_term_score=observation.score,
         short_term_score=observation.score,
         confidence=observation.confidence,
+        confidence_factors=FeatureConfidence(
+            source_reliability=1.0,
+            behavior_strength=observation.confidence,
+            evidence_sufficiency=0.2,
+            temporal_freshness=1.0,
+            model_confidence=observation.confidence,
+            consistency=1.0,
+            overall=observation.confidence,
+        ),
+        as_of=NOW,
+        pipeline_name="legacy",
+        pipeline_version="0.2.0",
         positive_evidence_count=1,
         negative_evidence_count=0,
         neutral_evidence_count=0,

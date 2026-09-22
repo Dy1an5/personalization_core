@@ -87,6 +87,7 @@ def test_recency_keeps_source_and_model_factors_separate_from_time() -> None:
     ]
 
     state = RecencyDecayAggregator().aggregate(observations, AS_OF)
+    assert state.confidence_factors is not None
     factors = state.confidence_factors
 
     assert factors.source_reliability == pytest.approx(0.75)
@@ -168,6 +169,7 @@ def test_recency_handles_zero_age_and_extremely_old_observations_finitely() -> N
     assert math.isfinite(state.long_term_score)
     assert math.isfinite(state.short_term_score)
     assert math.isfinite(state.confidence)
+    assert state.confidence_factors is not None
     assert 0.0 <= state.confidence_factors.temporal_freshness <= 1.0
 
 

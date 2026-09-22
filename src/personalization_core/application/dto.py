@@ -20,6 +20,7 @@ from personalization_core.domain.features import FeatureObservation, FeatureStat
 from personalization_core.domain.identifiers import SubjectRef
 from personalization_core.domain.jobs import JobKind, JobStatus, ProcessingRun
 from personalization_core.domain.memory import (
+    MemoryAssertion,
     MemoryRecord,
     MemoryRevision,
     PreferenceTarget,
@@ -191,6 +192,24 @@ class JobStatusView(StrictFrozenDomainModel):
     last_error_code: NonEmptyString | None = None
 
 
+class ExportDurableJob(StrictFrozenDomainModel):
+    """Safe export view of a Job without payload or lease credentials."""
+
+    id: UUID
+    kind: JobKind
+    status: JobStatus
+    payload_digest: NonEmptyString
+    pipeline_name: NonEmptyString
+    pipeline_version: NonEmptyString
+    attempts: int = Field(ge=0, strict=True)
+    max_attempts: int = Field(ge=1, strict=True)
+    available_at: UtcDatetime
+    created_at: UtcDatetime
+    updated_at: UtcDatetime
+    finished_at: UtcDatetime | None = None
+    last_error_code: NonEmptyString | None = None
+
+
 class FeatureRebuildResult(StrictFrozenDomainModel):
     """Deterministic result summary for a versioned Feature projection rebuild."""
 
@@ -252,6 +271,10 @@ class SubjectExport(StrictFrozenDomainModel):
     memory_evidence: list[MemoryEvidenceBinding] = Field(
         default_factory=list[MemoryEvidenceBinding]
     )
+    memory_assertions: list[MemoryAssertion] = Field(
+        default_factory=list[MemoryAssertion]
+    )
+    jobs: list[ExportDurableJob] = Field(default_factory=list[ExportDurableJob])
     feature_observations: list[FeatureObservation] = Field(
         default_factory=list[FeatureObservation]
     )

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from typing import cast
 from uuid import UUID, uuid4
 
 from personalization_core.domain.entities import Entity
@@ -22,10 +23,12 @@ from personalization_core.domain.types import JsonValue
 from personalization_core.ports.audit_sink import AuditEvent, AuditSink, subject_digest
 from personalization_core.ports.clock import Clock
 from personalization_core.ports.full_text_search import FullTextIndex
+from personalization_core.ports.job_queue import DurableJobQueue
 from personalization_core.ports.purge_tokens import PurgeToken, PurgeTokenStore
 from personalization_core.ports.repositories import (
     EventFilter,
     FeatureStateFilter,
+    MemoryAssertionRepository,
     MemoryFilter,
     Page,
 )
@@ -34,6 +37,7 @@ from personalization_core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactor
 from personalization_core.ports.vector_index import VectorIndex
 
 from .dto import (
+    ExportDurableJob,
     ExportEntity,
     MemoryEvidenceBinding,
     PurgeResult,
@@ -211,6 +215,42 @@ class SubjectService:
                     if evidence is not None:
                         evidence_by_id[evidence.id] = evidence
 
+            memory_assertions_repository = cast(
+                MemoryAssertionRepository | None, uow.memory_assertions
+            )
+            memory_assertions = (
+                list(await memory_assertions_repository.list_all(ref))
+                if memory_assertions_repository is not None
+                else []
+            )
+            jobs: list[ExportDurableJob] = []
+            job_queue = cast(DurableJobQueue | None, uow.job_queue)
+            if job_queue is not None:
+                offset = 0
+                while True:
+                    page = await job_queue.list(ref, limit=200, offset=offset)
+                    jobs.extend(
+                        ExportDurableJob(
+                            id=job.id,
+                            kind=job.kind,
+                            status=job.status,
+                            payload_digest=job.payload_digest,
+                            pipeline_name=job.pipeline_name,
+                            pipeline_version=job.pipeline_version,
+                            attempts=job.attempts,
+                            max_attempts=job.max_attempts,
+                            available_at=job.available_at,
+                            created_at=job.created_at,
+                            updated_at=job.updated_at,
+                            finished_at=job.finished_at,
+                            last_error_code=job.last_error_code,
+                        )
+                        for job in page
+                    )
+                    if len(page) < 200:
+                        break
+                    offset += 200
+
             for event in events:
                 for evidence in await uow.evidence.list_for_event(ref, event.id):
                     evidence_by_id[evidence.id] = evidence
@@ -259,6 +299,8 @@ class SubjectService:
                     memory_evidence,
                     key=lambda item: (str(item.memory_id), str(item.evidence_id)),
                 ),
+                memory_assertions=memory_assertions,
+                jobs=jobs,
                 feature_observations=feature_observations,
                 feature_states=feature_states,
                 profiles=profiles,

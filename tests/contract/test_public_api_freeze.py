@@ -7,7 +7,7 @@ from typing import get_type_hints
 
 import personalization_core.public as public
 
-EXPECTED_PUBLIC_API_VERSION = "0.2.0"
+EXPECTED_PUBLIC_API_VERSION = "0.3.0"
 EXPECTED_PUBLIC_EXPORTS = (
     "ContextOperations",
     "ContextBundle",

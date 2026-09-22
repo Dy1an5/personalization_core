@@ -99,6 +99,17 @@ def test_rebuild_and_job_status_are_scoped_and_content_free(tmp_path: Path) -> N
                 assert "preferences" in profile_data
                 assert "candidates" in profile_data
                 assert "coverage" in profile_data
+
+                exported = await client.get(
+                    "/v1/subjects/user-1:export",
+                    headers={"Authorization": "Bearer tenant-a-token"},
+                )
+                assert exported.status_code == 200
+                export_data = exported.json()["data"]
+                assert "memory_assertions" in export_data
+                assert export_data["jobs"]
+                assert "payload" not in export_data["jobs"][0]
+                assert "lease_token" not in export_data["jobs"][0]
         finally:
             await engine.close()
 

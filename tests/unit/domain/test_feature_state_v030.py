@@ -55,6 +55,7 @@ def test_legacy_state_defaults_populate_v030_fields_and_round_trip() -> None:
     state = FeatureState.model_validate(_state_payload())
 
     assert state.status is FeatureStateStatus.CANDIDATE
+    assert state.confidence_factors is not None
     assert state.confidence_factors.overall == state.confidence
     assert state.as_of == NOW
     assert state.valid_from == NOW - timedelta(days=1)

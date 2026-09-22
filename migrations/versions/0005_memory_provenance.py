@@ -27,7 +27,11 @@ def upgrade() -> None:
     with op.batch_alter_table("memories", recreate="always") as batch:
         batch.add_column(sa.Column("producer_name", sa.String(100)))
         batch.add_column(sa.Column("producer_version", sa.String(100)))
-        batch.add_column(sa.Column("source_feature_keys", _json(), nullable=False, server_default="[]"))
+        batch.add_column(
+            sa.Column(
+                "source_feature_keys", _json(), nullable=False, server_default="[]"
+            )
+        )
 
     op.create_table(
         "memory_assertions",
@@ -42,17 +46,27 @@ def upgrade() -> None:
         sa.Column("reason", sa.String(500), nullable=False),
         sa.Column("occurred_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("evidence_id", _uuid(), nullable=False),
-        sa.Column("imported_baseline", sa.Boolean(), nullable=False, server_default=sa.false()),
+        sa.Column(
+            "imported_baseline", sa.Boolean(), nullable=False, server_default=sa.false()
+        ),
         sa.Column("schema_version", sa.String(30), nullable=False),
         sa.PrimaryKeyConstraint("id", name="pk_memory_assertions"),
-        sa.UniqueConstraint("logical_memory_id", "revision", name="uq_memory_assertions_logical_revision"),
-        sa.ForeignKeyConstraint(
-            ["subject_pk"], ["subjects.id"],
-            name="fk_memory_assertions_subject_pk_subjects", ondelete="CASCADE",
+        sa.UniqueConstraint(
+            "logical_memory_id",
+            "revision",
+            name="uq_memory_assertions_logical_revision",
         ),
         sa.ForeignKeyConstraint(
-            ["evidence_id"], ["evidence.id"],
-            name="fk_memory_assertions_evidence_id_evidence", ondelete="NO ACTION",
+            ["subject_pk"],
+            ["subjects.id"],
+            name="fk_memory_assertions_subject_pk_subjects",
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["evidence_id"],
+            ["evidence.id"],
+            name="fk_memory_assertions_evidence_id_evidence",
+            ondelete="NO ACTION",
         ),
     )
     op.create_index(
@@ -63,7 +77,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_index("ix_memory_assertions_subject_occurred", table_name="memory_assertions")
+    op.drop_index(
+        "ix_memory_assertions_subject_occurred", table_name="memory_assertions"
+    )
     op.drop_table("memory_assertions")
     with op.batch_alter_table("memories", recreate="always") as batch:
         batch.drop_column("source_feature_keys")

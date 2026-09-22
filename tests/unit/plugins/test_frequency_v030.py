@@ -91,6 +91,7 @@ def test_frequency_returns_versioned_signed_scores_and_independent_factors() -> 
     assert state.neutral_evidence_count == 1
     assert state.evidence_ids == [UUID(int=201), UUID(int=202)]
 
+    assert state.confidence_factors is not None
     factors = state.confidence_factors
     assert factors.source_reliability == pytest.approx(0.5666666667)
     assert factors.behavior_strength == pytest.approx(0.4)

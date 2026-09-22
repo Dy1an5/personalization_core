@@ -21,6 +21,7 @@ from personalization_core.domain.enums import (
 from personalization_core.domain.events import Event, EventCreate
 from personalization_core.domain.evidence import Evidence
 from personalization_core.domain.features import (
+    FeatureConfidence,
     FeatureObservation,
     FeatureObservationDraft,
     FeatureState,
@@ -117,6 +118,18 @@ def _state(score: float = -0.8) -> FeatureState:
         long_term_score=score,
         short_term_score=score,
         confidence=0.8,
+        confidence_factors=FeatureConfidence(
+            source_reliability=1.0,
+            behavior_strength=0.8,
+            evidence_sufficiency=0.2,
+            temporal_freshness=1.0,
+            model_confidence=0.8,
+            consistency=1.0,
+            overall=0.8,
+        ),
+        as_of=NOW,
+        pipeline_name="legacy",
+        pipeline_version="0.2.0",
         positive_evidence_count=0,
         negative_evidence_count=1,
         neutral_evidence_count=0,

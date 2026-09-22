@@ -147,6 +147,8 @@ def test_observation_validity_and_state_confidence_shapes_are_versionable() -> N
     )
 
     assert observation.source_reliability == 1.0
+    assert observation.valid_from is not None
+    assert observation.valid_until is not None
     assert observation.valid_from <= NOW < observation.valid_until
     assert state.confidence_factors.overall == 0.6
     assert state.status == "candidate"

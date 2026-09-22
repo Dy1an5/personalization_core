@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.3.0] - 2026-09-22
+
+### Added
+
+- Versioned Event-to-Preference inference with separate confidence factors,
+  candidate/established/expired FeatureState governance, and short/long-term
+  temporal aggregation.
+- Replayable Memory assertions, inferred provenance, explicit-preference conflict
+  retention, separate Profile candidates, and deterministic Feature/Profile rebuilds.
+- SQLite/PostgreSQL-compatible Durable Jobs with dedupe, leases, retries,
+  dead-letter handling, Embedded drain, Server worker lifecycle, and scoped Job APIs.
+- Offline, deterministic v0.3 inference evaluation baseline and operational/migration
+  documentation.
+
+### Changed
+
+- Package metadata, Public API version, and runtime OpenAPI version are now `0.3.0`.
+- Existing v0.2 input and synchronous refresh paths remain available; asynchronous
+  rebuild is additive and returns a scoped JobAccepted response.
+
+### Compatibility
+
+- Migrations `0003_inference_provenance` through `0006_profile_candidates` append
+  provenance, Durable Jobs, Memory assertions, and Profile candidate storage.
+- Existing Event/Entity/Evidence facts remain the rebuild source; historical migrations
+  `0001_initial.py` and `0002_privacy_audit.py` are unchanged.
+
 ## [0.2.0] - 2026-09-22
 
 ### Added
