@@ -5,7 +5,21 @@
 """
 
 from .base import DomainModel, FrozenDomainModel
-from .context import ContextBundle, ContextRequest, ContextSource, MemorySearchHit
+from .context import (
+    ContextBuildMetadata,
+    ContextBundle,
+    ContextInputSummary,
+    ContextItemSource,
+    ContextProvenance,
+    ContextRequest,
+    ContextSection,
+    ContextSectionCounts,
+    ContextSource,
+    ContextSourceSummary,
+    ContextTruncation,
+    ContextTruncationReason,
+    MemorySearchHit,
+)
 from .enums import (
     FeatureStateStatus,
     MemoryAuthority,
@@ -60,9 +74,18 @@ from .profile import ProfileCandidate
 from .types import JsonValue, UtcDatetime
 
 __all__ = [
+    "ContextBuildMetadata",
     "ContextBundle",
+    "ContextInputSummary",
+    "ContextItemSource",
+    "ContextProvenance",
     "ContextRequest",
+    "ContextSection",
+    "ContextSectionCounts",
     "ContextSource",
+    "ContextSourceSummary",
+    "ContextTruncation",
+    "ContextTruncationReason",
     "DomainError",
     "DomainModel",
     "EntityNotFoundError",

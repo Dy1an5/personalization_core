@@ -14,7 +14,19 @@ from .application.dto import (
     JobStatusView,
     MemoryCreateInput,
 )
-from .domain.context import ContextBundle, ContextRequest
+from .domain.context import (
+    ContextBuildMetadata,
+    ContextBundle,
+    ContextInputSummary,
+    ContextItemSource,
+    ContextProvenance,
+    ContextRequest,
+    ContextSection,
+    ContextSectionCounts,
+    ContextSourceSummary,
+    ContextTruncation,
+    ContextTruncationReason,
+)
 from .domain.entities import Entity, EntityCreate
 from .domain.enums import EvidenceSourceType, MemoryKind, Polarity
 from .domain.events import Event, EventCreate
@@ -51,7 +63,16 @@ PUBLIC_API_VERSION = "0.3.0"
 __all__ = [
     "ContextOperations",
     "ContextBundle",
+    "ContextBuildMetadata",
+    "ContextInputSummary",
+    "ContextItemSource",
+    "ContextProvenance",
     "ContextRequest",
+    "ContextSection",
+    "ContextSectionCounts",
+    "ContextSourceSummary",
+    "ContextTruncation",
+    "ContextTruncationReason",
     "Entity",
     "EntityCreate",
     "EntityRef",

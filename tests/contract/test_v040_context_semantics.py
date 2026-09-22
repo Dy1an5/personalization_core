@@ -649,15 +649,14 @@ def test_default_estimator_contract_is_versioned_and_utf8_safe() -> None:
     assert all(estimate(text) >= 1 for text in ("", "\U0001f600", "x" * 997))
 
 
-def test_v04_public_names_are_not_exported_yet() -> None:
+def test_public_names_for_later_steps_are_not_exported_yet() -> None:
+    # Step 1.1 has already landed its provenance/metadata/truncation types; these are the
+    # names that must stay absent until their own Step adds them.
     for name in (
-        "ContextProvenance",
         "ContextPreference",
         "ContextConstraint",
         "ContextInterest",
         "ContextConflict",
-        "ContextBuildMetadata",
-        "ContextTruncation",
         "ContextAnalysisInput",
         "Candidate",
         "CandidateSet",
