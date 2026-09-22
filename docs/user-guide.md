@@ -53,6 +53,10 @@ async with PersonalizationEngine.from_sqlite("./data/personalization.sqlite") as
 
 应用不直接访问数据库，而是使用 `AsyncPersonalizationClient` 或 `PersonalizationClient` 调用 HTTP Server。异步程序、Notebook 和 ASGI handler 使用异步客户端；普通同步程序才使用同步客户端。
 
+如果外部 payload 已经是通用事实，直接构造 `EventIngestionInput`；只有字段位置需要
+安全转换时才使用 `InputMappingConfig`/`map_input`，只有需要可复用 Python 转换逻辑时才
+实现 `GenericEventAdapter`。三者最终都走同一 EventService，不需要平台 Adapter 才能开始接入。
+
 ## 3. 第一次运行：写入并解析上下文
 
 下面是一条完整的 Embedded 流程。它使用明确偏好，因此不需要 LLM 或外部 Provider。
@@ -131,7 +135,7 @@ asyncio.run(main())
 
 ## 4. 记录用户行为 Event
 
-事件应由 Domain Adapter 先转换成领域无关的结构，再写入 Core：
+事件可以直接使用领域无关的公共结构写入 Core；复杂平台仍可先由 Domain Adapter 转换：
 
 ```python
 result = await engine.events.ingest_event(

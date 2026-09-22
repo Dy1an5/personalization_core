@@ -20,6 +20,18 @@ the public contract version.
 
 ## Existing input contract
 
+## Choose the lowest-cost path
+
+| Path | Use when | What you own | What Core owns |
+| --- | --- | --- | --- |
+| Direct generic Event | your application already has normalized facts | `SubjectRef`, Event/Evidence DTOs, stable source and idempotency key | validation, scope, replay/conflict, persistence and structured Context |
+| Declarative mapping | payload keys need bounded selection and basic conversion | safe `InputMappingConfig` and explicit scope bindings | Domain validation and EventService semantics after `map_input` |
+| GenericEventAdapter | conversion needs reusable Python logic | pure `adapt(subject, payload)` implementation and version | the same validated `EventIngestionInput` contract |
+| Feature plugin | you need behavior observations after storage | extractor/aggregator versions and evidence references | rebuildable Feature/Profile/Context processing |
+
+Adapters and mappers are optional conversion tools. They are not prerequisites
+for the minimum Event path, and neither one calls an LLM or writes a repository.
+
 ### Subject scope
 
 Every Application-layer operation receives a complete `SubjectRef` containing:
@@ -182,6 +194,29 @@ structured error instead of writing data itself.
 
 This Step does not change runtime code, database models, migrations, Feature
 processing, Profile resolution, or Context algorithms.
+
+## Migrating from the v0.1.0 adapter path
+
+Existing `adapters/article` and `adapters/bilibili` examples remain valid and
+do not need to be removed. Keep a custom adapter when it contains platform API
+pagination, authentication, privacy filtering, complex entity identity, or
+domain-specific Feature extraction. For a simple already-normalized payload:
+
+1. Keep the complete `(tenant_id, namespace, subject_id)` outside the payload.
+2. Replace the adapter's Event construction with the direct
+   `EventIngestionInput` contract, or describe safe field selection with
+   `InputMappingConfig` and call `map_input`.
+3. Preserve the adapter-owned `source`, `schema_version`, and
+   `idempotency_key`; do not generate a new key on retry.
+4. Send the normalized result through Embedded, HTTP, or Remote SDK. Do not
+   write a second persistence path in the adapter.
+5. If the old adapter produced inferred preferences, split that work into an
+   explicit FeatureExtractor/Memory workflow. Event acceptance alone is not a
+   preference inference result.
+
+The HTTP and SDK paths preserve the same error codes, replay behavior and
+Evidence boundary. Review `docs/privacy.md` before retaining raw payload
+fragments in Evidence metadata.
 
 ## v0.2.0 acceptance matrix (Step 4.1)
 

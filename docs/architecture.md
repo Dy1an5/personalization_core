@@ -16,6 +16,11 @@ The dependency direction is `domain <- ports <- infrastructure` and
 and Pydantic. FastAPI is limited to `api`; SQLAlchemy and Alembic are limited to
 `infrastructure`. External adapters must import `personalization_core.public` only.
 
+The low-cost v0.2.0 path keeps conversion optional: direct public DTOs are the
+minimum, `InputMappingConfig` is a safe declarative boundary, and
+`GenericEventAdapter` is a pure reusable-code boundary. None is a persistence
+or Feature prerequisite.
+
 The embedded engine uses SQLite and async application services. The server factory
 uses the same services with PostgreSQL. The remote SDK speaks the versioned `/v1`
 HTTP API. Repositories and provider ports are asynchronous so the three forms share

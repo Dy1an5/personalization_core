@@ -147,6 +147,7 @@ Core 保存原始事件这一事实来源；Memory、Feature State、Profile Sna
 
 - [`docs/user-guide.md`](docs/user-guide.md)：按任务学习如何记录事件、管理记忆、生成画像、解析上下文、部署和删除数据。
 - [`docs/embedded-quickstart.md`](docs/embedded-quickstart.md)：完整的 SQLite Embedded 示例。
+- [`docs/low-cost-ingestion.md`](docs/low-cost-ingestion.md)：最小 Event、Mapper、Adapter 选择和 v0.1 迁移说明。
 - [`docs/server-quickstart.md`](docs/server-quickstart.md)：启动 PostgreSQL HTTP Server。
 - [`docs/sdk-quickstart.md`](docs/sdk-quickstart.md)：使用远程 Python SDK。
 - [`docs/api.md`](docs/api.md)：HTTP API、幂等、错误和删除契约。

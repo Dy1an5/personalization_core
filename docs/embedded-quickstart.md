@@ -5,6 +5,11 @@ does not start an HTTP server. SQLite can be temporary or persistent. The
 factory is synchronous, while initialization and all operations are
 asynchronous.
 
+The minimum path does not require an Adapter: construct `SubjectRef` and
+`EventIngestionInput` directly, then inspect `EventIngestionResult.status` for
+`created` or `replayed`. Use `GenericEventAdapter` or `map_input` only when an
+external payload still needs conversion.
+
 ## Complete asynchronous flow
 
 ```python
