@@ -226,7 +226,7 @@ when precision matters.
 | `optional_tokens` | cost of optional items actually emitted |
 | `truncated` | `true` iff something was omitted or the mandatory set exceeded the budget |
 | `reason` | `no_budget_requested \| within_budget \| mandatory_items_exceed_budget \| optional_items_dropped` |
-| `sections` | per-section `{selected: int, omitted: int}` for all seven sections |
+| `sections` | per-section `{selected: int, omitted: int}` for all seven sections, keyed by the `ContextSection` names |
 
 `estimated_tokens` (the v0.3 field) remains the same integer meaning: the estimate of the
 emitted bundle, now produced by the declared estimator.
@@ -292,9 +292,9 @@ the caller, never an automatic side effect of building Context.
 
 | Surface | Must keep working unchanged | v0.4 change class |
 | --- | --- | --- |
-| `ContextRequest` fields | `subject, query, use_case, topic, entity, as_of, token_budget, recent_limit, long_term_limit, include_inferred`, their types, bounds and defaults | additive only: new optional fields with defaults (§11) |
+| `ContextRequest` fields | `subject, query, use_case, topic, entity, as_of, token_budget, recent_limit, long_term_limit, include_inferred`, their types, bounds and defaults | additive only: Step 1.3 added `policy_version` with default `context-policy-2.0`; further fields stay optional with defaults (§11) |
 | `ContextBundle` fields | all 14 v0.3 keys, types and meanings, including `algorithm_version`, `full_text_index_version`, `vector_index_version`, `truncated`, `estimated_tokens`, `evidence_ids`, `memories`, `hard_constraints`, `recent_interests`, `long_term_interests`, `conflicts` | additive: new sections + `metadata` + `truncation` |
-| Section content of v0.3 fields | `hard_constraints` stays `list[MemoryRecord]`, `recent_interests`/`long_term_interests` stay `list[FeatureState]`, `conflicts` stays `list[PreferenceConflict]`, `memories` stays `list[MemorySearchHit]` | unchanged; the compact structured views are **new** fields, not replacements |
+| Section content of v0.3 fields | `hard_constraints` stays `list[MemoryRecord]`, `recent_interests`/`long_term_interests` stay `list[FeatureState]`, `conflicts` stays `list[PreferenceConflict]`, `memories` stays `list[MemorySearchHit]` | unchanged; the compact structured views are **new** fields, not replacements: `structured_constraints`, `explicit_preferences`, `inferred_preferences`, `structured_interests`, `structured_conflicts`, `metadata`, `truncation`, `source_summary` |
 | `ContextSource` | exactly `structured, full_text, vector, reranked` | unchanged |
 | Validation | duplicate memory ids inside `hard_constraints`/`memories`, overlap between them, non-SHA-256 `query_hash` | unchanged, extended in §11 |
 | HTTP | `POST /subjects/{subject_id}/context:resolve`, `GET /subjects/{id}/preferences/{d}/{v}:explain`, request field names, `extra="forbid"` rejection, `400 INVALID_ARGUMENT` / `404 SUBJECT_NOT_FOUND` / `410 SUBJECT_DELETED` / `413 REQUEST_TOO_LARGE` / provider error mapping, success envelope | additive response keys only |
@@ -325,8 +325,10 @@ Deliberate, versioned behaviour changes (declared by
    model.
 4. A new public name is added to `public.py`, `domain/__init__.py` and the public-API freeze
    test in the same Step.
-5. `policy_version` on `ContextRequest`, when added, must default to the current frozen
-   policy (`context-policy-2.0`); an unknown or unsupported value is an error, never a silent
-   fallback to a different ranking.
+5. `ContextRequest.policy_version` (added in Step 1.3) defaults to the frozen
+   `context-policy-2.0`. Because the ContextBundle validator refuses a `truncation` whose
+   selected counts differ from the emitted sections, a caller can always tell which policy
+   produced a bundle; an unsupported version must be an explicit error at the service
+   boundary in later Steps, never a silent fallback to a different ranking.
 6. No v0.4 Step may add a database table, migration, LLM client, tokenizer dependency,
    Context cache or candidate persistence. If it seems necessary, that Step is marked `[!]`.

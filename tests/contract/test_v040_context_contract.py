@@ -223,13 +223,23 @@ def test_v04_types_round_trip_and_are_exported_from_the_package() -> None:
         assert getattr(public, name) is getattr(domain, name)
 
 
-def test_step_11_adds_nothing_to_the_v03_request_and_bundle_shape() -> None:
+def test_v03_request_and_bundle_keys_survive_the_step_13_extension() -> None:
     bundle = ContextBundle(
         subject=domain.SubjectRef.model_validate(SUBJECT),
         query_hash="0" * 64,
         generated_at=NOW,
     )
-    assert set(bundle.model_dump(mode="json")) == V03_BUNDLE_KEYS
+    assert V03_BUNDLE_KEYS <= set(bundle.model_dump(mode="json"))
+    assert set(bundle.model_dump(mode="json")) - V03_BUNDLE_KEYS == {
+        "structured_constraints",
+        "explicit_preferences",
+        "inferred_preferences",
+        "structured_interests",
+        "structured_conflicts",
+        "metadata",
+        "truncation",
+        "source_summary",
+    }
     request = ContextRequest.model_validate({"subject": SUBJECT})
     assert set(request.model_dump(mode="json")) == {
         "subject",
@@ -242,7 +252,9 @@ def test_step_11_adds_nothing_to_the_v03_request_and_bundle_shape() -> None:
         "recent_limit",
         "long_term_limit",
         "include_inferred",
+        "policy_version",
     }
+    assert request.policy_version == "context-policy-2.0"
     assert {source.value for source in ContextSource} == {
         "structured",
         "full_text",

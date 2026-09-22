@@ -90,12 +90,15 @@ V03_BUNDLE_KEYS = {
     "vector_index_version",
 }
 
-V04_ONLY_BUNDLE_KEYS = {
+V04_BUNDLE_KEYS = {
+    "structured_constraints",
     "explicit_preferences",
     "inferred_preferences",
+    "structured_interests",
+    "structured_conflicts",
     "metadata",
     "truncation",
-    "candidates",
+    "source_summary",
 }
 
 V03_STORE_FIELDS = {
@@ -306,7 +309,7 @@ def build_service(factory: InMemoryUnitOfWorkFactory) -> ContextService:
     return ContextService(factory, clock, SubjectService(factory, clock))
 
 
-def test_complete_v03_bundle_round_trips_and_v04_sections_are_absent() -> None:
+def test_complete_v03_bundle_round_trips_and_v04_sections_default_to_empty() -> None:
     state = feature_state()
     bundle = ContextBundle(
         subject=SUBJECT,
@@ -328,18 +331,22 @@ def test_complete_v03_bundle_round_trips_and_v04_sections_are_absent() -> None:
         truncated=True,
     )
     payload = json.loads(bundle.model_dump_json())
-    assert set(payload) == V03_BUNDLE_KEYS
-    assert V04_ONLY_BUNDLE_KEYS.isdisjoint(payload)
+    assert set(payload) == V03_BUNDLE_KEYS | V04_BUNDLE_KEYS
+    assert payload["explicit_preferences"] == []
+    assert payload["inferred_preferences"] == []
+    assert payload["metadata"] is None
+    assert payload["truncation"] is None
     assert payload["evidence_ids"] == [str(EVIDENCE), str(OTHER_EVIDENCE)]
     assert ContextBundle.model_validate_json(bundle.model_dump_json()) == bundle
 
     with pytest.raises(ValidationError):
-        ContextBundle.model_validate(
-            {
-                **payload,
-                "metadata": {"context_policy_version": "context-policy-2.0"},
-            }
-        )
+        ContextBundle.model_validate_json(json.dumps({**payload, "candidates": []}))
+    # A v0.3-shaped payload without any v0.4 key still validates.
+    v03_only = {key: value for key, value in payload.items() if key in V03_BUNDLE_KEYS}
+    legacy = ContextBundle.model_validate_json(json.dumps(v03_only))
+    assert legacy.algorithm_version == "context-resolver-1.0"
+    assert legacy.explicit_preferences == []
+    assert legacy.metadata is None
 
 
 def test_v04_provenance_is_not_satisfiable_by_v03_sections_yet() -> None:
@@ -379,8 +386,10 @@ def _request_payload() -> dict[str, object]:
 def test_request_and_bundle_reject_unknown_or_out_of_range_selectors() -> None:
     with pytest.raises(ValidationError):
         ContextRequest.model_validate(
-            {**_request_payload(), "policy_version": "context-policy-2.0"}
+            {**_request_payload(), "include_candidates": True}
         )
+    with pytest.raises(ValidationError):
+        ContextRequest.model_validate({**_request_payload(), "policy_version": "   "})
     for key, value in (
         ("token_budget", 0),
         ("token_budget", 1_000_001),
@@ -513,8 +522,8 @@ async def test_mandatory_items_survive_an_impossible_budget() -> None:
     assert bundle.memories == []
     assert bundle.truncated is True
     assert bundle.estimated_tokens > 1
-    assert not hasattr(bundle, "truncation")
-    assert not hasattr(bundle, "metadata")
+    assert bundle.truncation is None
+    assert bundle.metadata is None
 
 
 @pytest.mark.asyncio
@@ -539,7 +548,8 @@ async def test_profile_candidates_and_empty_profile_never_reach_context() -> Non
     assert bundle.memories == []
     assert bundle.hard_constraints == []
     assert bundle.conflicts == []
-    assert not hasattr(bundle, "inferred_preferences")
+    assert bundle.inferred_preferences == []
+    assert bundle.explicit_preferences == []
 
 
 @pytest.mark.asyncio

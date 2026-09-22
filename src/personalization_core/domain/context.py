@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Sequence
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, cast
 from uuid import UUID
 
-from pydantic import Field, StringConstraints, model_validator
+from pydantic import BeforeValidator, Field, StringConstraints, model_validator
 
 from .base import StrictFrozenDomainModel
 from .enums import (
@@ -61,6 +62,8 @@ class ContextTruncationReason(StrEnum):
     OPTIONAL_ITEMS_DROPPED = "optional_items_dropped"
 
 
+CONTEXT_POLICY_VERSION = "context-policy-2.0"
+
 ContextQuery = Annotated[
     str,
     StringConstraints(strip_whitespace=True, max_length=4_000),
@@ -82,6 +85,7 @@ class ContextRequest(StrictFrozenDomainModel):
     recent_limit: int = Field(default=5, ge=1, le=200)
     long_term_limit: int = Field(default=10, ge=1, le=200)
     include_inferred: bool = False
+    policy_version: NonEmptyString = CONTEXT_POLICY_VERSION
 
 
 class MemorySearchHit(StrictFrozenDomainModel):
@@ -202,6 +206,19 @@ class ContextSectionCounts(StrictFrozenDomainModel):
     omitted: int = Field(ge=0, strict=True)
 
 
+def _coerce_section_keys(value: object) -> object:
+    if not isinstance(value, dict):
+        return value
+    mapping = cast("dict[object, object]", value)
+    return {ContextSection(key): counts for key, counts in mapping.items()}
+
+
+SectionCountsMap = Annotated[
+    dict[ContextSection, ContextSectionCounts],
+    BeforeValidator(_coerce_section_keys),
+]
+
+
 def _all_section_counts() -> dict[ContextSection, ContextSectionCounts]:
     return {
         section: ContextSectionCounts(selected=0, omitted=0)
@@ -218,9 +235,7 @@ class ContextTruncation(StrictFrozenDomainModel):
     optional_tokens: int = Field(default=0, ge=0, strict=True)
     truncated: bool = False
     reason: ContextTruncationReason = ContextTruncationReason.NO_BUDGET_REQUESTED
-    sections: dict[ContextSection, ContextSectionCounts] = Field(
-        default_factory=_all_section_counts
-    )
+    sections: SectionCountsMap = Field(default_factory=_all_section_counts)
 
     @model_validator(mode="after")
     def validate_truncation(self) -> ContextTruncation:
@@ -458,6 +473,24 @@ class ContextBundle(StrictFrozenDomainModel):
     algorithm_version: NonEmptyString = "context-resolver-1.0"
     full_text_index_version: NonEmptyString = "none"
     vector_index_version: NonEmptyString = "none"
+    structured_constraints: list[ContextConstraint] = Field(
+        default_factory=list[ContextConstraint]
+    )
+    explicit_preferences: list[ContextPreference] = Field(
+        default_factory=list[ContextPreference]
+    )
+    inferred_preferences: list[ContextPreference] = Field(
+        default_factory=list[ContextPreference]
+    )
+    structured_interests: list[ContextInterest] = Field(
+        default_factory=list[ContextInterest]
+    )
+    structured_conflicts: list[ContextConflict] = Field(
+        default_factory=list[ContextConflict]
+    )
+    metadata: ContextBuildMetadata | None = None
+    truncation: ContextTruncation | None = None
+    source_summary: ContextSourceSummary | None = None
 
     @model_validator(mode="after")
     def validate_bundle(self) -> ContextBundle:
@@ -472,4 +505,109 @@ class ContextBundle(StrictFrozenDomainModel):
         if set(hard_ids) & set(memory_ids):
             raise ValueError("hard_constraints and memories must not overlap")
         object.__setattr__(self, "evidence_ids", list(dict.fromkeys(self.evidence_ids)))
+        self._validate_structured_views(set(hard_ids))
+        self._validate_evidence_closure()
+        self._validate_truncation()
         return self
+
+    def _validate_structured_views(self, hard_ids: set[UUID]) -> None:
+        constraint_ids = [item.memory_id for item in self.structured_constraints]
+        if len(set(constraint_ids)) != len(constraint_ids):
+            raise ValueError("structured_constraints must not duplicate a memory")
+        if not set(constraint_ids) <= hard_ids:
+            raise ValueError(
+                "every structured constraint must also be emitted as a hard constraint"
+            )
+        for field in ("explicit_preferences", "inferred_preferences"):
+            coordinates = [
+                (item.dimension, item.value_key) for item in getattr(self, field)
+            ]
+            if len(set(coordinates)) != len(coordinates):
+                raise ValueError(f"{field} must not repeat a preference coordinate")
+        interest_keys = [
+            (item.horizon, item.dimension, item.value_key)
+            for item in self.structured_interests
+        ]
+        if len(set(interest_keys)) != len(interest_keys):
+            raise ValueError("structured_interests must not repeat a horizon key")
+        raw_interest_coordinates = {
+            ContextInterestHorizon.RECENT: _coordinates(self.recent_interests),
+            ContextInterestHorizon.LONG_TERM: _coordinates(self.long_term_interests),
+        }
+        for horizon, dimension, value_key in interest_keys:
+            if (dimension, value_key) not in raw_interest_coordinates[horizon]:
+                raise ValueError(
+                    "every structured interest must match its horizon FeatureState"
+                )
+        conflict_keys = [
+            (item.dimension, item.value_key) for item in self.structured_conflicts
+        ]
+        if len(set(conflict_keys)) != len(conflict_keys):
+            raise ValueError("structured_conflicts must not repeat a coordinate")
+        raw_conflict_keys = {
+            (conflict.dimension, conflict.value_key) for conflict in self.conflicts
+        }
+        if not set(conflict_keys) <= raw_conflict_keys:
+            raise ValueError(
+                "every structured conflict must also be emitted as a raw conflict"
+            )
+
+    def _validate_evidence_closure(self) -> None:
+        declared = set(self.evidence_ids)
+        required: set[UUID] = set()
+        for hit in self.memories:
+            required.update(hit.evidence_ids)
+        for state in [*self.recent_interests, *self.long_term_interests]:
+            required.update(state.evidence_ids)
+        for conflict in self.conflicts:
+            required.update(_evidence_uuid(ref) for ref in conflict.evidence_refs)
+        for item in [
+            *self.structured_constraints,
+            *self.explicit_preferences,
+            *self.inferred_preferences,
+            *self.structured_interests,
+            *self.structured_conflicts,
+        ]:
+            required.update(
+                _evidence_uuid(ref) for ref in item.provenance.evidence_refs
+            )
+        missing = required - declared
+        if missing:
+            raise ValueError(
+                "evidence_ids must close every emitted item: missing "
+                f"{len(missing)} reference(s)"
+            )
+
+    def _validate_truncation(self) -> None:
+        truncation = self.truncation
+        if truncation is None:
+            return
+        if truncation.truncated != self.truncated:
+            raise ValueError("truncated must match truncation.truncated")
+        if truncation.estimated_tokens != self.estimated_tokens:
+            raise ValueError("estimated_tokens must match truncation.estimated_tokens")
+        emitted = {
+            ContextSection.HARD_CONSTRAINTS: len(self.hard_constraints),
+            ContextSection.EXPLICIT_PREFERENCES: len(self.explicit_preferences),
+            ContextSection.INFERRED_PREFERENCES: len(self.inferred_preferences),
+            ContextSection.RECENT_INTERESTS: len(self.recent_interests),
+            ContextSection.LONG_TERM_INTERESTS: len(self.long_term_interests),
+            ContextSection.CONFLICTS: len(self.conflicts),
+            ContextSection.MEMORIES: len(self.memories),
+        }
+        for section, count in emitted.items():
+            if truncation.sections[section].selected != count:
+                raise ValueError(f"{section.value} selected count is wrong")
+        if truncation.reason is ContextTruncationReason.MANDATORY_ITEMS_EXCEED_BUDGET:
+            if truncation.sections[ContextSection.HARD_CONSTRAINTS].omitted:
+                raise ValueError("hard constraints may never be omitted")
+            if truncation.sections[ContextSection.CONFLICTS].omitted:
+                raise ValueError("conflicts may never be omitted")
+
+
+def _coordinates(states: Sequence[FeatureState]) -> set[tuple[str, str]]:
+    return {(state.dimension, state.value_key) for state in states}
+
+
+def _evidence_uuid(reference: str) -> UUID:
+    return UUID(str(reference).split(":", 1)[1])

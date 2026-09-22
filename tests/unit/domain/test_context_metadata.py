@@ -404,6 +404,7 @@ def test_context_domain_module_stays_framework_free() -> None:
     assert imported, "the domain module is expected to import something"
     assert set(imported) <= {
         "__future__",
+        "collections.abc",
         "math",
         "re",
         "enum",

@@ -348,6 +348,7 @@ async def test_context_request_defaults_are_frozen() -> None:
     assert request.recent_limit == 5
     assert request.long_term_limit == 10
     assert request.include_inferred is False
+    assert request.policy_version == "context-policy-2.0"
     assert not hasattr(request, "include_candidates")
     assert not hasattr(request, "preference_limit")
     assert request.model_dump(mode="json")["subject"] == {
@@ -357,9 +358,37 @@ async def test_context_request_defaults_are_frozen() -> None:
     }
 
 
+V04_ADDITIVE_BUNDLE_KEYS = {
+    "structured_constraints",
+    "explicit_preferences",
+    "inferred_preferences",
+    "structured_interests",
+    "structured_conflicts",
+    "metadata",
+    "truncation",
+    "source_summary",
+}
+
+
 async def test_v03_bundle_json_shape_is_frozen() -> None:
     bundle = ContextBundle(subject=SUBJECT, query_hash="0" * 64, generated_at=NOW)
-    assert set(bundle.model_dump(mode="json")) == {
+    assert {
+        "subject",
+        "query_hash",
+        "generated_at",
+        "hard_constraints",
+        "memories",
+        "recent_interests",
+        "long_term_interests",
+        "conflicts",
+        "evidence_ids",
+        "estimated_tokens",
+        "truncated",
+        "algorithm_version",
+        "full_text_index_version",
+        "vector_index_version",
+    } <= set(bundle.model_dump(mode="json"))
+    assert set(bundle.model_dump(mode="json")) - V04_ADDITIVE_BUNDLE_KEYS == {
         "subject",
         "query_hash",
         "generated_at",
@@ -397,6 +426,7 @@ async def test_v03_bundle_json_shape_is_frozen() -> None:
                     evidence_ids=[EVIDENCE],
                 )
             ],
+            evidence_ids=[EVIDENCE],
         )
         .model_dump(mode="json")
         .get("memories", [])[0]
@@ -504,7 +534,7 @@ async def test_include_inferred_controls_inferred_memories_only() -> None:
     assert lenient.hard_constraints == []
 
 
-async def test_hard_constraints_survive_tiny_budget_without_a_reason_field() -> None:
+async def test_hard_constraints_survive_tiny_budget() -> None:
     factory = InMemoryUnitOfWorkFactory()
     await seed(
         factory,
@@ -524,8 +554,8 @@ async def test_hard_constraints_survive_tiny_budget_without_a_reason_field() -> 
     assert bundle.memories == []
     assert bundle.truncated is True
     assert bundle.estimated_tokens > 1
-    assert not hasattr(bundle, "truncation_reason")
-    assert not hasattr(bundle, "metadata")
+    assert bundle.truncation is None
+    assert bundle.metadata is None
 
 
 async def test_budget_selection_is_greedy_over_the_memory_sort_order() -> None:
