@@ -26,5 +26,30 @@ rebuildable. Memory updates create revisions. Profile snapshots are immutable an
 versioned. Every derived result carries an algorithm or extractor version and source
 evidence references.
 
+## Input and derivation boundary
+
+Ingestion only validates and persists caller facts:
+
+```text
+caller payload
+  -> adapter/mapper (optional normalization)
+  -> Event + Entity + Evidence (caller-owned facts)
+  -> Feature Observation/State (plugin-derived)
+  -> Profile Snapshot (resolver-derived)
+  -> Context Bundle (task-derived output)
+```
+
+The arrows are one-way. Feature, Profile, and Context processing may reference an
+Event or Evidence ID, but cannot write scores, confidence, summaries, algorithm
+versions, or LLM output back to `Event.properties` or `Entity.attributes`. Event is
+the rebuild source; derived records can be discarded and recalculated with a newer
+plugin or algorithm version.
+
+The optional mapper is also a pure normalization boundary. It may select and convert
+caller fields into the public input contract, but it does not infer preferences or
+produce Feature/Profile/Context data. External raw payload is not retained
+implicitly; a caller may explicitly retain a bounded, privacy-reviewed fragment in
+`Evidence.metadata`.
+
 Every operation is scoped by `(tenant_id, namespace, subject_id)`. No repository
 operation accepts a subject ID without the complete scope.

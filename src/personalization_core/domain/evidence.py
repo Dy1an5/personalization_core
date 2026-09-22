@@ -14,6 +14,13 @@ from .types import JsonValue
 
 
 class EvidenceCreate(DomainModel):
+    """Caller-provided provenance for an input fact.
+
+    ``metadata`` is the only Core ingestion field intended for an explicitly
+    retained, privacy-reviewed external payload fragment. Core never treats
+    that payload as a Feature, Profile, or Context result.
+    """
+
     source_type: EvidenceSourceType
     source_ref: str
     event_id: UUID | None = None
@@ -23,6 +30,8 @@ class EvidenceCreate(DomainModel):
 
 
 class Evidence(DomainModel):
+    """Append-only provenance bound to the owning Subject and optional Event."""
+
     id: UUID
     subject: SubjectRef
     source_type: EvidenceSourceType

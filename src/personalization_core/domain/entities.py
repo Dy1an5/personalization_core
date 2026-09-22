@@ -16,6 +16,12 @@ Entity 可以理解为：
 
 
 class EntityCreate(DomainModel):
+    """Caller-owned normalized description of an encountered object.
+
+    ``attributes`` contains input facts supplied by the caller or its adapter;
+    Core-derived Feature/Profile/Context values do not belong here.
+    """
+
     entity_type: str
     external_id: str
     attributes: dict[str, JsonValue] = Field(default_factory=dict)

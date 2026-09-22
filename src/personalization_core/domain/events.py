@@ -15,6 +15,13 @@ Event 表示一个已经发生的行为事实
 
 
 class EventCreate(DomainModel):
+    """Caller-owned normalized behavior fact.
+
+    ``properties`` is an input extension point. Core services may copy and
+    persist it, but must not inject Feature, Profile, Context, algorithm, or
+    LLM-derived values into it.
+    """
+
     event_type: NonEmptyString
     entity: EntityRef | None = None
     source: NonEmptyString
@@ -27,21 +34,11 @@ class EventCreate(DomainModel):
 
 
 class Event(FrozenDomainModel):
-    """
-    幂等身份：
-    subject
-    source
-    idempotency_key
+    """Append-only persisted behavior fact.
 
-
-    Event 内容：
-    event_type
-    entity
-    value
-    polarity
-    properties
-    occurred_at
-    schema_version
+    Idempotency identity is ``subject + source + idempotency_key``. Feature,
+    Profile, and Context processing derives separate records and must never
+    write results back into this Event's fact fields.
     """
 
     id: UUID

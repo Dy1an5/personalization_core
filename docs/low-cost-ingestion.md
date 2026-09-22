@@ -151,13 +151,30 @@ safe retry of the single-event POST.
 | Default and explicit Evidence | existing and verified | stabilize validation and ingestion in Step 1.2 |
 | Replay/conflict behavior | existing and verified | unify cross-entry response/error semantics in Step 1.3 |
 | Embedded, HTTP, Remote SDK entry locations | existing and verified | add cross-entry acceptance matrix in Phase 3/4 |
-| Raw/normalized/derived field ownership | partially documented | freeze in Step 0.2 |
+| Raw/normalized/derived field ownership | frozen and verified | enforce across later mapper and entry-point Steps |
 | `GenericEventAdapter` | not implemented | Step 2.1 |
 | Declarative mapping schema and executor | not implemented | Steps 2.2 and 2.3 |
 | Low-cost ingestion tutorial and migration guidance | not complete | Step 4.2 |
 
 This Step does not change runtime code, database models, migrations, Feature
 processing, Profile resolution, or Context algorithms.
+
+## Field ownership boundary
+
+The low-cost path does not weaken data provenance:
+
+- `Event` fields and the occurrence time are caller facts and remain append-only.
+- `Event.properties` and `Entity.attributes` contain caller-supplied or
+  adapter-normalized JSON. Core does not place derived values in them.
+- `Evidence.metadata` may contain an explicitly supplied, bounded source fragment
+  when the caller has reviewed its privacy and retention requirements.
+- Feature Observations/States, Profile Snapshots, and Context Bundles are Core-derived
+  data. They carry evidence and version references and can be rebuilt without
+  changing the source Event.
+
+An Adapter or declarative mapper converts input shape only. It must not add inferred
+preferences, LLM summaries, Feature scores, Profile decisions, or Context output to
+the ingestion facts.
 
 ## Reproducible verification
 

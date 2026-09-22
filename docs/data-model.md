@@ -25,5 +25,27 @@ are retained and surfaced as unresolved conflicts. Deleting a subject is a soft
 delete; purge removes its relational and index data while retaining only a minimal
 sanitized purge audit row.
 
-The `attributes`, `properties`, and `metadata` JSON fields are the extension points
-for adapters. Core tables do not contain platform-specific columns.
+## Field ownership
+
+The ingestion model has three distinct ownership layers:
+
+| Layer | Owned by | Stored in | Examples |
+| --- | --- | --- | --- |
+| Raw fact | caller/event source | immutable Event fields and Evidence references | action, occurrence time, source |
+| Normalized input | caller or adapter | `Event.properties`, `Entity.attributes`, explicit `Evidence.metadata` | topic, content type, bounded source metadata |
+| Derived result | Core or plugin | Feature Observation/State, Profile Snapshot, Context Bundle | scores, confidence, conflicts, algorithm versions |
+
+`Event.properties` and `Entity.attributes` are caller-owned JSON extension points.
+Core processing must not inject Feature scores, Profile decisions, Context output,
+algorithm versions, or LLM inferences into them. Derived objects are separately
+stored or returned and retain their evidence and version references.
+
+Core tables do not contain platform-specific columns. A complete external payload
+is not an implicit Event or Entity field. If a caller has a valid retention and
+privacy reason to preserve a bounded payload fragment, it must put that fragment
+explicitly in `Evidence.metadata`; the normal JSON, request-size, privacy, and audit
+rules still apply. Keeping the payload in the caller's own storage is preferred.
+
+`Event` is field-frozen and append-only. Its nested JSON containers are currently
+ordinary dictionaries, so callers must also treat returned `properties` as
+read-only. Feature, Profile, and Context services never mutate those containers.
