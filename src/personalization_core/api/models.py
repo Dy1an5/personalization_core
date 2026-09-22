@@ -28,6 +28,7 @@ from personalization_core.domain.enums import (
     Polarity,
 )
 from personalization_core.domain.events import EventCreate
+from personalization_core.domain.evidence import EvidenceCreate
 from personalization_core.domain.memory import PreferenceTarget
 from personalization_core.domain.types import JsonValue
 from personalization_core.ports.memory_extractor import ConversationMessage
@@ -70,16 +71,7 @@ class EntityRequest(ApiModel):
 
 class EventRequest(ApiModel):
     event: EventCreate
-    evidence: Any = None
-
-    @field_validator("evidence", mode="before")
-    @classmethod
-    def validate_evidence(cls, value: Any) -> Any:
-        if value is None:
-            return None
-        from personalization_core.domain.evidence import EvidenceCreate
-
-        return EvidenceCreate.model_validate(value)
+    evidence: EvidenceCreate | None = None
 
     def to_domain(self) -> EventIngestionInput:
         return EventIngestionInput.model_validate(self.model_dump())

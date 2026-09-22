@@ -7,7 +7,7 @@ from pydantic import Field
 
 from .base import DomainModel
 from .identifiers import SubjectRef
-from .types import JsonValue
+from .types import JsonValue, NonEmptyString
 
 """
 Entity 可以理解为：
@@ -22,11 +22,11 @@ class EntityCreate(DomainModel):
     Core-derived Feature/Profile/Context values do not belong here.
     """
 
-    entity_type: str
-    external_id: str
+    entity_type: NonEmptyString
+    external_id: NonEmptyString
     attributes: dict[str, JsonValue] = Field(default_factory=dict)
     content_text: str | None = None
-    schema_version: str
+    schema_version: NonEmptyString
 
 
 class EntityPatch(DomainModel):
@@ -36,7 +36,7 @@ class EntityPatch(DomainModel):
 
     attributes: dict[str, JsonValue] | None = None
     content_text: str | None = None
-    schema_version: str | None = None
+    schema_version: NonEmptyString | None = None
 
 
 class Entity:

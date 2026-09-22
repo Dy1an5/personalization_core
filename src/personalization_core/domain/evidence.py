@@ -1,4 +1,3 @@
-from datetime import datetime
 from uuid import UUID
 
 from pydantic import Field
@@ -6,7 +5,7 @@ from pydantic import Field
 from .base import DomainModel
 from .enums import EvidenceSourceType
 from .identifiers import SubjectRef
-from .types import JsonValue
+from .types import JsonValue, NonEmptyString, UtcDatetime
 
 """
 证据, 为什么知道
@@ -22,11 +21,11 @@ class EvidenceCreate(DomainModel):
     """
 
     source_type: EvidenceSourceType
-    source_ref: str
+    source_ref: NonEmptyString
     event_id: UUID | None = None
     excerpt: str | None = Field(default=None, max_length=2000)
     metadata: dict[str, JsonValue] = Field(default_factory=dict)
-    occurred_at: datetime
+    occurred_at: UtcDatetime
 
 
 class Evidence(DomainModel):
@@ -35,9 +34,9 @@ class Evidence(DomainModel):
     id: UUID
     subject: SubjectRef
     source_type: EvidenceSourceType
-    source_ref: str
+    source_ref: NonEmptyString
     event_id: UUID | None
     excerpt: str | None
     metadata: dict[str, JsonValue]
-    occurred_at: datetime
-    created_at: datetime
+    occurred_at: UtcDatetime
+    created_at: UtcDatetime

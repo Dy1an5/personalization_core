@@ -77,9 +77,8 @@ accepts optional `attributes` and `content_text`. An Event may only reference an
 existing, non-deleted Entity whose `EntityRef.subject` exactly matches the
 Event's service-level `SubjectRef`.
 
-The model currently uses plain `str` for the three required string fields. The
-v0.2.0 plan's stricter non-empty contract is not yet implemented and must not be
-assumed by callers until the later contract Step is complete.
+The three required string fields use the shared non-empty, trimmed string contract.
+Empty or whitespace-only entity identities are rejected before persistence.
 
 ### Optional Evidence
 
@@ -90,9 +89,9 @@ excerpt, metadata, and occurrence time, but always binds the persisted
 `event_id` and `subject` to the Event being created. A caller-provided
 `EvidenceCreate.event_id` cannot redirect the Evidence to another Event.
 
-`EvidenceCreate.source_ref` is currently a plain string and `occurred_at` is a
-plain `datetime`; the stricter non-empty and UTC contract described by the
-v0.2.0 plan is still pending.
+`EvidenceCreate.source_ref` uses the shared non-empty, trimmed string contract and
+`occurred_at` is timezone-aware and normalized to UTC. Excerpt length remains
+bounded at 2,000 characters.
 
 ## Existing ingestion behavior
 
@@ -147,8 +146,8 @@ safe retry of the single-event POST.
 | --- | --- | --- |
 | Complete SubjectRef scope | existing and verified | freeze validation in Step 1.1 |
 | Minimum generic Event | existing and verified | freeze strict public contract in Step 1.1 |
-| Optional Entity reference | existing and verified | stabilize validation and ingestion in Step 1.2 |
-| Default and explicit Evidence | existing and verified | stabilize validation and ingestion in Step 1.2 |
+| Optional Entity reference | existing and verified | unify cross-entry errors in Step 1.3 |
+| Default and explicit Evidence | existing and verified | unify cross-entry errors in Step 1.3 |
 | Replay/conflict behavior | existing and verified | unify cross-entry response/error semantics in Step 1.3 |
 | Embedded, HTTP, Remote SDK entry locations | existing and verified | add cross-entry acceptance matrix in Phase 3/4 |
 | Raw/normalized/derived field ownership | frozen and verified | enforce across later mapper and entry-point Steps |

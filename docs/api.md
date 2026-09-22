@@ -39,6 +39,11 @@ fields are rejected by the public Pydantic models before Application Service log
 runs. The same validated `EventIngestionInput` is used by Embedded, HTTP, and
 Remote SDK entry points.
 
+When supplied, `evidence` is validated as the same `EvidenceCreate` model in the
+HTTP request and Embedded path; it is not an HTTP-only payload shape. Entity
+references are likewise validated as scoped `EntityRef` values inside
+`EventCreate`.
+
 Single event writes use the event's `idempotency_key`; a replay returns the original
 event and changed content returns `IDEMPOTENCY_CONFLICT`. Batch writes support atomic
 and best-effort modes. All subject paths enforce the full tenant/namespace/subject
