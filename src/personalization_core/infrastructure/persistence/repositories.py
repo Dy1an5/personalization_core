@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from personalization_core.domain.entities import Entity
 from personalization_core.domain.enums import (
     EvidenceSourceType,
+    FeatureStateStatus,
     MemoryAuthority,
     MemoryKind,
     MemoryScope,
@@ -26,7 +27,11 @@ from personalization_core.domain.errors import (
 )
 from personalization_core.domain.events import Event
 from personalization_core.domain.evidence import Evidence
-from personalization_core.domain.features import FeatureObservation, FeatureState
+from personalization_core.domain.features import (
+    FeatureConfidence,
+    FeatureObservation,
+    FeatureState,
+)
 from personalization_core.domain.identifiers import EntityRef, SubjectRef
 from personalization_core.domain.jobs import ProcessingRun, ProcessingStatus
 from personalization_core.domain.memory import (
@@ -210,7 +215,10 @@ def _observation(row: FeatureObservationRow, subject: SubjectRef) -> FeatureObse
         score=row.score,
         polarity=Polarity(row.polarity),
         confidence=row.confidence,
+        source_reliability=row.source_reliability,
         occurred_at=row.occurred_at,
+        valid_from=row.valid_from,
+        valid_until=row.valid_until,
         source_event_id=row.source_event_id,
         evidence_id=row.evidence_id,
         extractor_name=row.extractor_name,
@@ -858,7 +866,10 @@ class SQLAlchemyFeatureRepository(FeatureRepository):
                 score=observation.score,
                 polarity=observation.polarity.value,
                 confidence=observation.confidence,
+                source_reliability=observation.source_reliability,
                 occurred_at=observation.occurred_at,
+                valid_from=observation.valid_from,
+                valid_until=observation.valid_until,
                 source_event_id=observation.source_event_id,
                 evidence_id=observation.evidence_id,
                 extractor_name=observation.extractor_name,
@@ -889,19 +900,32 @@ class SQLAlchemyFeatureRepository(FeatureRepository):
         return [_observation(row, subject) for row in rows]
 
     async def get_state(
-        self, subject: SubjectRef, dimension: str, value_key: str, aggregator_name: str
+        self,
+        subject: SubjectRef,
+        dimension: str,
+        value_key: str,
+        aggregator_name: str,
+        *,
+        algorithm_version: str | None = None,
+        pipeline_name: str | None = None,
+        pipeline_version: str | None = None,
     ) -> FeatureState | None:
         pk = await _subject_pk(self.session, subject)
         if pk is None:
             return None
-        row = await self.session.scalar(
-            select(FeatureStateRow).where(
-                FeatureStateRow.subject_pk == pk,
-                FeatureStateRow.dimension == dimension,
-                FeatureStateRow.value_key == value_key,
-                FeatureStateRow.aggregator_name == aggregator_name,
-            )
-        )
+        conditions = [
+            FeatureStateRow.subject_pk == pk,
+            FeatureStateRow.dimension == dimension,
+            FeatureStateRow.value_key == value_key,
+            FeatureStateRow.aggregator_name == aggregator_name,
+        ]
+        if algorithm_version is not None:
+            conditions.append(FeatureStateRow.algorithm_version == algorithm_version)
+        if pipeline_name is not None:
+            conditions.append(FeatureStateRow.pipeline_name == pipeline_name)
+        if pipeline_version is not None:
+            conditions.append(FeatureStateRow.pipeline_version == pipeline_version)
+        row = await self.session.scalar(select(FeatureStateRow).where(*conditions))
         if row is None:
             return None
         evidence_ids = list(
@@ -921,14 +945,23 @@ class SQLAlchemyFeatureRepository(FeatureRepository):
             long_term_score=row.long_term_score,
             short_term_score=row.short_term_score,
             confidence=row.confidence,
+            confidence_factors=FeatureConfidence.model_validate(
+                row.confidence_factors, strict=True
+            ),
             positive_evidence_count=row.positive_evidence_count,
             negative_evidence_count=row.negative_evidence_count,
             neutral_evidence_count=row.neutral_evidence_count,
             first_evidence_at=row.first_evidence_at,
             last_evidence_at=row.last_evidence_at,
+            status=FeatureStateStatus(row.status),
+            as_of=row.as_of,
+            valid_from=row.valid_from,
+            valid_until=row.valid_until,
             evidence_ids=evidence_ids,
             aggregator_name=row.aggregator_name,
             algorithm_version=row.algorithm_version,
+            pipeline_name=row.pipeline_name,
+            pipeline_version=row.pipeline_version,
             updated_at=row.updated_at,
         )
 
@@ -953,6 +986,9 @@ class SQLAlchemyFeatureRepository(FeatureRepository):
                 FeatureStateRow.dimension == state.dimension,
                 FeatureStateRow.value_key == state.value_key,
                 FeatureStateRow.aggregator_name == state.aggregator_name,
+                FeatureStateRow.algorithm_version == state.algorithm_version,
+                FeatureStateRow.pipeline_name == state.pipeline_name,
+                FeatureStateRow.pipeline_version == state.pipeline_version,
             )
         )
         values = dict(
@@ -963,13 +999,20 @@ class SQLAlchemyFeatureRepository(FeatureRepository):
             long_term_score=state.long_term_score,
             short_term_score=state.short_term_score,
             confidence=state.confidence,
+            confidence_factors=state.confidence_factors.model_dump(mode="json"),
             positive_evidence_count=state.positive_evidence_count,
             negative_evidence_count=state.negative_evidence_count,
             neutral_evidence_count=state.neutral_evidence_count,
             first_evidence_at=state.first_evidence_at,
             last_evidence_at=state.last_evidence_at,
+            status=state.status.value,
+            as_of=state.as_of,
+            valid_from=state.valid_from,
+            valid_until=state.valid_until,
             aggregator_name=state.aggregator_name,
             algorithm_version=state.algorithm_version,
+            pipeline_name=state.pipeline_name,
+            pipeline_version=state.pipeline_version,
             updated_at=state.updated_at,
         )
         if row is None:
@@ -1002,6 +1045,16 @@ class SQLAlchemyFeatureRepository(FeatureRepository):
         stmt = select(FeatureStateRow).where(FeatureStateRow.subject_pk == pk)
         if filters.dimension is not None:
             stmt = stmt.where(FeatureStateRow.dimension == filters.dimension)
+        if filters.pipeline_name is not None:
+            stmt = stmt.where(FeatureStateRow.pipeline_name == filters.pipeline_name)
+        if filters.pipeline_version is not None:
+            stmt = stmt.where(
+                FeatureStateRow.pipeline_version == filters.pipeline_version
+            )
+        if filters.algorithm_version is not None:
+            stmt = stmt.where(
+                FeatureStateRow.algorithm_version == filters.algorithm_version
+            )
         rows = (
             await self.session.scalars(
                 stmt.order_by(
@@ -1014,7 +1067,13 @@ class SQLAlchemyFeatureRepository(FeatureRepository):
         result: list[FeatureState] = []
         for row in rows:
             item = await self.get_state(
-                subject, row.dimension, row.value_key, row.aggregator_name
+                subject,
+                row.dimension,
+                row.value_key,
+                row.aggregator_name,
+                algorithm_version=row.algorithm_version,
+                pipeline_name=row.pipeline_name,
+                pipeline_version=row.pipeline_version,
             )
             if item is not None:
                 result.append(item)

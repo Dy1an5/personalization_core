@@ -292,7 +292,10 @@ class FeatureObservationRow(Base):
     score: Mapped[float] = mapped_column(Float(), nullable=False)
     polarity: Mapped[str] = mapped_column(String(20), nullable=False)
     confidence: Mapped[float] = mapped_column(Float(), nullable=False)
+    source_reliability: Mapped[float] = mapped_column(Float(), nullable=False)
     occurred_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    valid_from: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    valid_until: Mapped[datetime | None] = mapped_column(UTCDateTime())
     source_event_id: Mapped[UUID] = mapped_column(UUIDType(), nullable=False)
     evidence_id: Mapped[UUID] = mapped_column(UUIDType(), nullable=False)
     extractor_name: Mapped[str] = mapped_column(String(100), nullable=False)
@@ -303,7 +306,16 @@ class FeatureObservationRow(Base):
 class FeatureStateRow(Base):
     __tablename__ = "feature_states"
     __table_args__ = (
-        UniqueConstraint("subject_pk", "dimension", "value_key", "aggregator_name"),
+        UniqueConstraint(
+            "subject_pk",
+            "dimension",
+            "value_key",
+            "aggregator_name",
+            "algorithm_version",
+            "pipeline_name",
+            "pipeline_version",
+            name="uq_feature_states_subject_pipeline",
+        ),
         ForeignKeyConstraint(["subject_pk"], ["subjects.id"], ondelete="CASCADE"),
     )
     id: Mapped[UUID] = mapped_column(UUIDType(), primary_key=True)
@@ -316,13 +328,22 @@ class FeatureStateRow(Base):
     long_term_score: Mapped[float] = mapped_column(Float(), nullable=False)
     short_term_score: Mapped[float] = mapped_column(Float(), nullable=False)
     confidence: Mapped[float] = mapped_column(Float(), nullable=False)
+    confidence_factors: Mapped[dict[str, Any]] = mapped_column(
+        JSONType(), nullable=False, default=dict
+    )
     positive_evidence_count: Mapped[int] = mapped_column(Integer(), nullable=False)
     negative_evidence_count: Mapped[int] = mapped_column(Integer(), nullable=False)
     neutral_evidence_count: Mapped[int] = mapped_column(Integer(), nullable=False)
     first_evidence_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
     last_evidence_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False)
+    as_of: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    valid_from: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    valid_until: Mapped[datetime | None] = mapped_column(UTCDateTime())
     aggregator_name: Mapped[str] = mapped_column(String(100), nullable=False)
     algorithm_version: Mapped[str] = mapped_column(String(100), nullable=False)
+    pipeline_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    pipeline_version: Mapped[str] = mapped_column(String(100), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
 
 

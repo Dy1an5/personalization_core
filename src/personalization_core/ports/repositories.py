@@ -75,6 +75,9 @@ class MemoryFilter:
 @dataclass(frozen=True, slots=True)
 class FeatureStateFilter:
     dimension: str | None = None
+    pipeline_name: str | None = None
+    pipeline_version: str | None = None
+    algorithm_version: str | None = None
 
 
 @runtime_checkable
@@ -211,7 +214,15 @@ class FeatureRepository(Protocol):
         raise NotImplementedError
 
     async def get_state(
-        self, subject: SubjectRef, dimension: str, value_key: str, aggregator_name: str
+        self,
+        subject: SubjectRef,
+        dimension: str,
+        value_key: str,
+        aggregator_name: str,
+        *,
+        algorithm_version: str | None = None,
+        pipeline_name: str | None = None,
+        pipeline_version: str | None = None,
     ) -> FeatureState | None:
         raise NotImplementedError
 
