@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import Field
 
+from personalization_core.application.inference_policy import InferencePipelineConfig
 from personalization_core.domain.base import StrictFrozenDomainModel
 from personalization_core.domain.enums import (
     MemoryKind,
@@ -143,6 +144,12 @@ class FeatureProcessingResult(StrictFrozenDomainModel):
     replayed_observation_count: int = Field(ge=0, strict=True)
     updated_state_count: int = Field(ge=0, strict=True)
     run: ProcessingRun
+
+
+class FeatureProcessingOptions(StrictFrozenDomainModel):
+    """Optional exact pipeline binding for Feature extraction operations."""
+
+    pipeline: InferencePipelineConfig | None = None
 
 
 class ProfileRefreshOptions(StrictFrozenDomainModel):

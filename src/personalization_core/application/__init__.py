@@ -7,6 +7,7 @@ from .dto import (
     EventIngestionResult,
     EventIngestionStatus,
     EventPage,
+    FeatureProcessingOptions,
     FeatureProcessingResult,
     ProfileRefreshOptions,
 )
@@ -43,6 +44,7 @@ __all__ = [
     "EventPage",
     "EventService",
     "FeatureProcessingResult",
+    "FeatureProcessingOptions",
     "FeatureService",
     "InferencePipelineConfig",
     "InputMappingConfig",

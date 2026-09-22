@@ -153,7 +153,7 @@ class ProviderInvalidResponseError(DomainError):
     code = ErrorCode.PROVIDER_INVALID_RESPONSE
 
 
-class ProcessingFailedError(DomainError):
+class ProcessingFailedError(DomainError, RuntimeError):
     code = ErrorCode.PROCESSING_FAILED
 
 

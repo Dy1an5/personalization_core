@@ -6,11 +6,14 @@ from uuid import UUID, uuid4
 
 from pydantic import ValidationError
 
+from personalization_core.application.inference_policy import InferencePipelineConfig
 from personalization_core.domain.entities import Entity
 from personalization_core.domain.errors import (
     DomainError,
     ErrorCode,
     InvalidArgumentError,
+    ProcessingFailedError,
+    ProviderInvalidResponseError,
 )
 from personalization_core.domain.features import (
     FeatureObservation,
@@ -20,6 +23,7 @@ from personalization_core.domain.features import (
 )
 from personalization_core.domain.identifiers import SubjectRef
 from personalization_core.domain.jobs import ProcessingRun, ProcessingStatus
+from personalization_core.plugins.contracts import FeatureAggregator, FeatureExtractor
 from personalization_core.plugins.registry import FeatureExtractorRegistry
 from personalization_core.ports.clock import Clock
 from personalization_core.ports.metrics import MetricsSink
@@ -44,24 +48,31 @@ class FeatureService:
         subject_service: SubjectService,
         registry: FeatureExtractorRegistry,
         metrics: MetricsSink | None = None,
+        pipeline_config: InferencePipelineConfig | None = None,
     ) -> None:
         self._uow_factory = uow_factory
         self._clock = clock
         self._subject_service = subject_service
         self._registry = registry
         self._metrics = metrics
+        self._pipeline_config = pipeline_config
 
     async def process_event(
         self,
         subject: SubjectRef,
         event_id: UUID,
+        *,
+        pipeline: InferencePipelineConfig | None = None,
     ) -> FeatureProcessingResult:
-        run = await self._start_run(subject, "feature.process_event")
+        effective_pipeline = self._effective_pipeline(pipeline)
+        run = await self._start_run(
+            subject, "feature.process_event", effective_pipeline
+        )
         try:
             async with self._uow_factory() as uow:
                 await self._subject_service.ensure_in_uow(uow, subject)
                 created, replayed, updated = await self._process_event_in_uow(
-                    uow, subject, event_id
+                    uow, subject, event_id, effective_pipeline
                 )
                 completed = run.model_copy(
                     update={
@@ -87,11 +98,16 @@ class FeatureService:
         self,
         subject: SubjectRef,
         limit: int = 50,
+        *,
+        pipeline: InferencePipelineConfig | None = None,
     ) -> ProcessingRun:
         if isinstance(limit, bool) or not 1 <= limit <= 200:
             raise InvalidArgumentError("limit must be between 1 and 200")
 
-        run = await self._start_run(subject, "feature.process_pending")
+        effective_pipeline = self._effective_pipeline(pipeline)
+        run = await self._start_run(
+            subject, "feature.process_pending", effective_pipeline
+        )
         try:
             async with self._uow_factory() as uow:
                 await self._subject_service.ensure_in_uow(uow, subject)
@@ -112,7 +128,9 @@ class FeatureService:
             try:
                 async with self._uow_factory() as uow:
                     await self._subject_service.ensure_in_uow(uow, subject)
-                    await self._process_event_in_uow(uow, subject, event.id)
+                    await self._process_event_in_uow(
+                        uow, subject, event.id, effective_pipeline
+                    )
                     await uow.commit()
                 processed_count += 1
             except Exception as error:
@@ -147,20 +165,26 @@ class FeatureService:
         self,
         subject: SubjectRef,
         dimension: str,
+        *,
+        pipeline: InferencePipelineConfig | None = None,
     ) -> ProcessingRun:
         dimension = dimension.strip()
         if not dimension:
             raise InvalidArgumentError("dimension must not be blank")
 
-        run = await self._start_run(subject, "feature.rebuild_dimension")
+        effective_pipeline = self._effective_pipeline(pipeline)
+        run = await self._start_run(
+            subject, "feature.rebuild_dimension", effective_pipeline
+        )
         try:
             async with self._uow_factory() as uow:
                 await self._subject_service.ensure_in_uow(uow, subject)
-                observations = list(
-                    await uow.features.list_observations(subject, dimension)
+                observations = self._observations_for_pipeline(
+                    list(await uow.features.list_observations(subject, dimension)),
+                    effective_pipeline,
                 )
                 await self._rebuild_dimension_in_uow(
-                    uow, subject, dimension, observations
+                    uow, subject, dimension, observations, effective_pipeline
                 )
                 completed = run.model_copy(
                     update={
@@ -189,7 +213,12 @@ class FeatureService:
             await uow.commit()
             return states
 
-    async def _start_run(self, subject: SubjectRef, operation: str) -> ProcessingRun:
+    async def _start_run(
+        self,
+        subject: SubjectRef,
+        operation: str,
+        pipeline: InferencePipelineConfig | None,
+    ) -> ProcessingRun:
         async with self._uow_factory() as uow:
             await self._subject_service.ensure_in_uow(uow, subject)
             run = ProcessingRun(
@@ -197,7 +226,7 @@ class FeatureService:
                 subject=subject,
                 operation=operation,
                 status=ProcessingStatus.RUNNING,
-                algorithm_version=ALGORITHM_VERSION,
+                algorithm_version=self._run_algorithm_version(pipeline),
                 started_at=self._clock.now(),
             )
             await uow.processing_runs.add(subject, run)
@@ -239,6 +268,7 @@ class FeatureService:
         uow: UnitOfWork,
         subject: SubjectRef,
         event_id: UUID,
+        pipeline: InferencePipelineConfig | None,
     ) -> tuple[int, int, int]:
         event = await uow.events.get(subject, event_id)
         if event is None:
@@ -247,17 +277,45 @@ class FeatureService:
         entity: Entity | None = None
         if event.entity is not None:
             entity = await uow.entities.get_by_ref(event.entity)
+            if entity is None:
+                raise InvalidArgumentError(
+                    "event entity does not exist in subject scope"
+                )
         evidence = list(await uow.evidence.list_for_event(subject, event.id))
         if not evidence:
             raise InvalidArgumentError("event has no evidence")
+        if any(
+            item.subject != subject or item.event_id != event.id for item in evidence
+        ):
+            raise InvalidArgumentError("event evidence does not belong to subject")
 
         created_count = 0
         replayed_count = 0
         dimensions: set[str] = set()
-        for extractor in self._registry.extractors_for(event.event_type):
-            drafts = await extractor.extract(event, entity)
+        for extractor in self._extractors_for(event.event_type, pipeline):
+            try:
+                drafts = list(await extractor.extract(event, entity))
+            except Exception as error:
+                raise ProcessingFailedError(
+                    "feature extractor failed",
+                    details={
+                        "extractor_name": extractor.name,
+                        "extractor_version": extractor.version,
+                    },
+                ) from error
             for raw_draft in drafts:
-                draft = FeatureObservationDraft.model_validate(raw_draft, strict=True)
+                try:
+                    draft = FeatureObservationDraft.model_validate(
+                        raw_draft, strict=True
+                    )
+                except ValidationError as error:
+                    raise ProviderInvalidResponseError(
+                        "feature extractor returned invalid observation",
+                        details={
+                            "extractor_name": extractor.name,
+                            "extractor_version": extractor.version,
+                        },
+                    ) from error
                 dimensions.add(draft.dimension)
                 observation = FeatureObservation(
                     id=uuid4(),
@@ -279,11 +337,12 @@ class FeatureService:
 
         updated_count = 0
         for dimension in sorted(dimensions):
-            observations = list(
-                await uow.features.list_observations(subject, dimension)
+            observations = self._observations_for_pipeline(
+                list(await uow.features.list_observations(subject, dimension)),
+                pipeline,
             )
             updated_count += await self._rebuild_dimension_in_uow(
-                uow, subject, dimension, observations
+                uow, subject, dimension, observations, pipeline
             )
         return created_count, replayed_count, updated_count
 
@@ -328,6 +387,7 @@ class FeatureService:
         subject: SubjectRef,
         dimension: str,
         observations: Sequence[FeatureObservation],
+        pipeline: InferencePipelineConfig | None,
     ) -> int:
         grouped: defaultdict[str, list[FeatureObservation]] = defaultdict(list)
         for observation in observations:
@@ -335,19 +395,72 @@ class FeatureService:
 
         updated_count = 0
         for value_key in sorted(grouped):
-            for aggregator in self._registry.aggregators_for(dimension):
+            for aggregator in self._aggregators_for(dimension, pipeline):
                 draft = aggregator.aggregate(grouped[value_key], self._clock.now())
                 state_draft = self._validate_state_draft(draft, dimension, value_key)
                 state = FeatureState(
                     subject=subject,
                     aggregator_name=aggregator.name,
                     algorithm_version=aggregator.version,
+                    pipeline_name=self._state_pipeline_name(pipeline),
+                    pipeline_version=self._state_pipeline_version(pipeline),
                     updated_at=self._clock.now(),
                     **state_draft.model_dump(),
                 )
                 await uow.features.upsert_state(subject, state)
                 updated_count += 1
         return updated_count
+
+    def _effective_pipeline(
+        self, pipeline: InferencePipelineConfig | None
+    ) -> InferencePipelineConfig | None:
+        return self._pipeline_config if pipeline is None else pipeline
+
+    def _extractors_for(
+        self, event_type: str, pipeline: InferencePipelineConfig | None
+    ) -> tuple[FeatureExtractor, ...]:
+        if pipeline is None:
+            return self._registry.extractors_for(event_type)
+        return tuple(
+            extractor
+            for extractor in pipeline.resolve_extractors(self._registry)
+            if event_type in extractor.supported_event_types
+        )
+
+    def _aggregators_for(
+        self, dimension: str, pipeline: InferencePipelineConfig | None
+    ) -> tuple[FeatureAggregator, ...]:
+        if pipeline is None:
+            return self._registry.aggregators_for(dimension)
+        return pipeline.resolve_aggregators(self._registry, dimension)
+
+    @staticmethod
+    def _observations_for_pipeline(
+        observations: Sequence[FeatureObservation],
+        pipeline: InferencePipelineConfig | None,
+    ) -> list[FeatureObservation]:
+        if pipeline is None:
+            return list(observations)
+        allowed = {(ref.name, ref.version) for ref in pipeline.extractors}
+        return [
+            observation
+            for observation in observations
+            if (observation.extractor_name, observation.extractor_version) in allowed
+        ]
+
+    @staticmethod
+    def _run_algorithm_version(pipeline: InferencePipelineConfig | None) -> str:
+        if pipeline is None:
+            return ALGORITHM_VERSION
+        return f"{pipeline.name}@{pipeline.version}"
+
+    @staticmethod
+    def _state_pipeline_name(pipeline: InferencePipelineConfig | None) -> str:
+        return "legacy" if pipeline is None else pipeline.name
+
+    @staticmethod
+    def _state_pipeline_version(pipeline: InferencePipelineConfig | None) -> str:
+        return "0.2.0" if pipeline is None else pipeline.version
 
     @staticmethod
     def _validate_state_draft(
