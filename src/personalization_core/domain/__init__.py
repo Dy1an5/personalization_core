@@ -6,6 +6,9 @@
 
 from .base import DomainModel, FrozenDomainModel
 from .context import (
+    Candidate,
+    CandidateSet,
+    ContextAnalysisInput,
     ContextBuildMetadata,
     ContextBundle,
     ContextConflict,
@@ -79,6 +82,9 @@ from .profile import ProfileCandidate
 from .types import JsonValue, UtcDatetime
 
 __all__ = [
+    "Candidate",
+    "CandidateSet",
+    "ContextAnalysisInput",
     "ContextBuildMetadata",
     "ContextBundle",
     "ContextConflict",

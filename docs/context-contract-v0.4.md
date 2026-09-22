@@ -274,12 +274,15 @@ budget, estimated tokens, `truncated`/`reason`. Never a query, `content`,
 - `candidates`: caller-provided `CandidateSet`;
 - `candidate_set_version` and per-candidate `source`/`version` digests.
 
-A `Candidate` carries a stable non-empty `id`, non-empty `content`, JSON-safe controlled
-`metadata`, an optional `score`, and source/version digests. Size limits are enforced per
-candidate and per set. `ContextAnalysisInput` has **no** method or field that persists,
-applies, writes back, or returns a model response; Core exposes no LLM, prompt, ranking or
-feedback endpoint. Candidate content never enters the `ContextBundle`, default audit, jobs or
-Profile rebuild inputs.
+A `Candidate` carries a stable non-empty `id` (≤ 200 characters), non-empty `content`
+(≤ 20 000 characters), JSON-safe controlled `metadata` (any value that is not JSON-safe is
+rejected), an optional `score` in `[-1, 1]`, and required `source`/`source_version` digests.
+A `CandidateSet` adds a required non-empty `version` and holds at most
+`MAX_ANALYSIS_CANDIDATES = 200` candidates with unique ids. `ContextAnalysisInput` is exactly
+`{bundle, candidates}`; it has **no** method or field that persists, applies, writes back, or
+returns a model response, and Core exposes no LLM, prompt, ranking or feedback endpoint.
+Candidate content never enters the `ContextBundle`, default audit, jobs or Profile rebuild
+inputs.
 
 A caller that wants a model's conclusion to become a fact must ingest it through the existing
 explicit paths, where it carries the caller's own authority — that is a deliberate write by

@@ -5,6 +5,7 @@ Step 1.1 覆盖 provenance、来源描述、构建元数据和截断元数据的
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -55,6 +56,9 @@ V03_BUNDLE_KEYS = frozenset(
 )
 
 V04_PHASE_1_NAMES = (
+    "Candidate",
+    "CandidateSet",
+    "ContextAnalysisInput",
     "ContextBuildMetadata",
     "ContextConflict",
     "ContextConstraint",
@@ -221,6 +225,55 @@ def test_v04_types_round_trip_and_are_exported_from_the_package() -> None:
         assert name in domain.__all__
         assert name in public.PUBLIC_API_EXPORTS
         assert getattr(public, name) is getattr(domain, name)
+
+
+def test_candidate_handoff_boundary_is_structured_and_closed() -> None:
+    from personalization_core.domain.context import (
+        Candidate,
+        CandidateSet,
+        ContextAnalysisInput,
+    )
+
+    handoff = ContextAnalysisInput.model_validate(
+        {
+            "bundle": {
+                "subject": SUBJECT,
+                "query_hash": "0" * 64,
+                "generated_at": NOW,
+            },
+            "candidates": {
+                "version": "set-1",
+                "candidates": [
+                    {
+                        "id": "article-1",
+                        "content": "body",
+                        "metadata": {"rank": 1},
+                        "score": None,
+                        "source": "caller-index",
+                        "source_version": "1",
+                    }
+                ],
+            },
+        }
+    )
+    payload = json.loads(handoff.model_dump_json())
+    assert set(payload) == {"bundle", "candidates"}
+    assert set(payload["candidates"]) == {"version", "candidates"}
+    assert set(payload["candidates"]["candidates"][0]) == {
+        "id",
+        "content",
+        "metadata",
+        "score",
+        "source",
+        "source_version",
+    }
+    assert V03_BUNDLE_KEYS <= set(payload["bundle"])
+    assert ContextAnalysisInput.model_validate_json(
+        handoff.model_dump_json()
+    ) == ContextAnalysisInput.model_validate(handoff.model_dump())
+    for model in (Candidate, CandidateSet, ContextAnalysisInput):
+        assert model.model_config.get("extra") == "forbid"
+        assert model.model_config.get("frozen") is True
 
 
 def test_v03_request_and_bundle_keys_survive_the_step_13_extension() -> None:

@@ -660,12 +660,7 @@ def test_default_estimator_contract_is_versioned_and_utf8_safe() -> None:
 
 
 def test_public_names_for_later_steps_are_not_exported_yet() -> None:
-    # Step 1.1 has already landed its provenance/metadata/truncation types; these are the
-    # names that must stay absent until their own Step adds them.
-    for name in (
-        "ContextAnalysisInput",
-        "Candidate",
-        "CandidateSet",
-        "TokenBudgetEstimator",
-    ):
+    # Phase 1 has landed its Context types; only the port-level names must stay absent
+    # until their own Step adds them.
+    for name in ("TokenBudgetEstimator",):
         assert name not in PUBLIC_API_EXPORTS

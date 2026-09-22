@@ -11,6 +11,9 @@ EXPECTED_PUBLIC_API_VERSION = "0.3.0"
 EXPECTED_PUBLIC_EXPORTS = (
     "ContextOperations",
     "ContextBundle",
+    "Candidate",
+    "CandidateSet",
+    "ContextAnalysisInput",
     "ContextBuildMetadata",
     "ContextConflict",
     "ContextConstraint",

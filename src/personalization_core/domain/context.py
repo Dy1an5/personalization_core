@@ -456,6 +456,56 @@ class ContextConflict(StrictFrozenDomainModel):
         return self
 
 
+CandidateId = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=200),
+]
+CandidateContent = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=20_000),
+]
+
+MAX_ANALYSIS_CANDIDATES = 200
+
+
+class Candidate(StrictFrozenDomainModel):
+    """One caller-owned item; Core never recalls, stores or interprets it."""
+
+    id: CandidateId
+    content: CandidateContent
+    metadata: dict[str, JsonValue] = Field(default_factory=dict[str, JsonValue])
+    score: ContextScore | None = None
+    source: NonEmptyString
+    source_version: NonEmptyString
+
+
+class CandidateSet(StrictFrozenDomainModel):
+    """A versioned batch of caller-owned candidates."""
+
+    version: NonEmptyString
+    candidates: list[Candidate] = Field(
+        default_factory=list[Candidate], max_length=MAX_ANALYSIS_CANDIDATES
+    )
+
+    @model_validator(mode="after")
+    def validate_candidates(self) -> CandidateSet:
+        ids = [candidate.id for candidate in self.candidates]
+        if len(set(ids)) != len(ids):
+            raise ValueError("candidate ids must be unique")
+        return self
+
+
+class ContextAnalysisInput(StrictFrozenDomainModel):
+    """The handoff boundary: a ContextBundle plus the caller's own candidates.
+
+    It carries no model response and exposes no persistence or write-back path; a caller
+    that wants a conclusion to become a fact must ingest it through the explicit APIs.
+    """
+
+    bundle: ContextBundle
+    candidates: CandidateSet
+
+
 class ContextBundle(StrictFrozenDomainModel):
     subject: SubjectRef
     query_hash: str = Field(pattern=r"^[0-9a-f]{64}$")

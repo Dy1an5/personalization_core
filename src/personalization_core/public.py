@@ -15,6 +15,9 @@ from .application.dto import (
     MemoryCreateInput,
 )
 from .domain.context import (
+    Candidate,
+    CandidateSet,
+    ContextAnalysisInput,
     ContextBuildMetadata,
     ContextBundle,
     ContextConflict,
@@ -68,6 +71,9 @@ PUBLIC_API_VERSION = "0.3.0"
 __all__ = [
     "ContextOperations",
     "ContextBundle",
+    "Candidate",
+    "CandidateSet",
+    "ContextAnalysisInput",
     "ContextBuildMetadata",
     "ContextConflict",
     "ContextConstraint",
