@@ -31,14 +31,20 @@ from personalization_core.application.dto import (
 )
 from personalization_core.application.event_service import EventService
 from personalization_core.application.feature_service import FeatureService
+from personalization_core.application.feedback_service import FeedbackService
 from personalization_core.application.inference_policy import InferencePipelineConfig
 from personalization_core.application.job_service import JobService
 from personalization_core.application.memory_consolidation_service import (
     MemoryConsolidationService,
 )
 from personalization_core.application.memory_service import MemoryService
+from personalization_core.application.online_evaluation_service import (
+    OnlineEvaluationService,
+    OnlineFeedbackSummary,
+)
 from personalization_core.application.profile_service import ProfileService
 from personalization_core.application.subject_service import SubjectService
+from personalization_core.application.trace_service import TraceService
 from personalization_core.domain.context import (
     Candidate,
     CandidateSet,
@@ -48,11 +54,16 @@ from personalization_core.domain.context import (
 )
 from personalization_core.domain.entities import Entity, EntityCreate
 from personalization_core.domain.features import FeatureState
+from personalization_core.domain.feedback import FeedbackEventPayload
 from personalization_core.domain.identifiers import SubjectRef
 from personalization_core.domain.jobs import DurableJob, ProcessingRun
 from personalization_core.domain.memory import MemoryRecord
 from personalization_core.domain.profile import ProfileDiff, ProfileSnapshot
 from personalization_core.domain.subjects import Subject
+from personalization_core.domain.traces import (
+    ContextUsageTrace,
+    ProviderExecutionTrace,
+)
 from personalization_core.infrastructure.context import Utf8CharEstimator
 from personalization_core.infrastructure.indexes.full_text import SimpleFullTextIndex
 from personalization_core.infrastructure.jobs import (
@@ -431,6 +442,104 @@ class ContextOperations:
         return await self._service.explain_preference(subject, dimension, value_key)
 
 
+class FeedbackOperations:
+    def __init__(
+        self,
+        engine: PersonalizationEngine,
+        service: FeedbackService,
+        online_service: OnlineEvaluationService,
+    ) -> None:
+        self._engine = engine
+        self._service = service
+        self._online = online_service
+
+    async def record_feedback(
+        self, subject: SubjectRef, payload: FeedbackEventPayload
+    ) -> EventIngestionResult:
+        self._engine._ensure_open()
+        return await self._service.record(subject, payload)
+
+    async def feedback_summary(
+        self,
+        subject: SubjectRef,
+        *,
+        window_start: datetime,
+        window_end: datetime,
+    ) -> OnlineFeedbackSummary:
+        self._engine._ensure_open()
+        return await self._online.feedback_summary(
+            subject, window_start=window_start, window_end=window_end
+        )
+
+
+class TraceOperations:
+    def __init__(self, engine: PersonalizationEngine, service: TraceService) -> None:
+        self._engine = engine
+        self._service = service
+
+    async def record_context_trace(
+        self,
+        subject: SubjectRef,
+        trace: ContextUsageTrace,
+        *,
+        source: str = "caller",
+    ) -> EventIngestionResult:
+        self._engine._ensure_open()
+        return await self._service.record_context_trace(subject, trace, source=source)
+
+    async def record_provider_trace(
+        self,
+        subject: SubjectRef,
+        trace: ProviderExecutionTrace,
+        *,
+        source: str = "caller",
+    ) -> EventIngestionResult:
+        self._engine._ensure_open()
+        return await self._service.record_provider_trace(subject, trace, source=source)
+
+    async def list_context_traces(
+        self,
+        subject: SubjectRef,
+        *,
+        occurred_from: datetime | None = None,
+        occurred_until: datetime | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[ContextUsageTrace]:
+        self._engine._ensure_open()
+        return await self._service.list_context_traces(
+            subject,
+            occurred_from=occurred_from,
+            occurred_until=occurred_until,
+            limit=limit,
+            offset=offset,
+        )
+
+    async def list_provider_traces(
+        self,
+        subject: SubjectRef,
+        *,
+        occurred_from: datetime | None = None,
+        occurred_until: datetime | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[ProviderExecutionTrace]:
+        self._engine._ensure_open()
+        return await self._service.list_provider_traces(
+            subject,
+            occurred_from=occurred_from,
+            occurred_until=occurred_until,
+            limit=limit,
+            offset=offset,
+        )
+
+    async def get_trace(
+        self, subject: SubjectRef, event_id: UUID
+    ) -> ContextUsageTrace | ProviderExecutionTrace | None:
+        self._engine._ensure_open()
+        return await self._service.get_trace(subject, event_id)
+
+
 class SubjectOperations:
     def __init__(self, engine: PersonalizationEngine, service: SubjectService) -> None:
         self._engine = engine
@@ -529,6 +638,13 @@ class PersonalizationEngine:
         self.jobs = JobOperations(self)
         self.context = ContextOperations(self, context_service)
         self.subjects = SubjectOperations(self, subject_service)
+        self._feedback_service = FeedbackService(uow_factory, clock, event_service)
+        self._trace_service = TraceService(uow_factory, clock, event_service)
+        self._online_evaluation_service = OnlineEvaluationService(uow_factory, clock)
+        self.feedback = FeedbackOperations(
+            self, self._feedback_service, self._online_evaluation_service
+        )
+        self.traces = TraceOperations(self, self._trace_service)
 
     @classmethod
     def from_components(
@@ -742,6 +858,14 @@ class PersonalizationEngine:
     @property
     def event_service(self) -> EventService:
         return self.events._service
+
+    @property
+    def feedback_service(self) -> FeedbackService:
+        return self._feedback_service
+
+    @property
+    def trace_service(self) -> TraceService:
+        return self._trace_service
 
     @property
     def memory_service(self) -> MemoryService:

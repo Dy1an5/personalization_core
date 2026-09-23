@@ -14,6 +14,7 @@ from .application.dto import (
     JobStatusView,
     MemoryCreateInput,
 )
+from .application.online_evaluation_service import OnlineFeedbackSummary
 from .domain.context import (
     Candidate,
     CandidateSet,
@@ -39,10 +40,17 @@ from .domain.context import (
     context_request_digest,
 )
 from .domain.entities import Entity, EntityCreate
-from .domain.enums import EvidenceSourceType, MemoryKind, Polarity
+from .domain.enums import (
+    EvidenceSourceType,
+    FeedbackKind,
+    MemoryKind,
+    Polarity,
+    TraceStatus,
+)
 from .domain.events import Event, EventCreate
 from .domain.evidence import Evidence, EvidenceCreate
 from .domain.features import FeatureObservationDraft, FeatureState
+from .domain.feedback import FeedbackEventPayload
 from .domain.identifiers import (
     EntityRef,
     Namespace,
@@ -53,6 +61,7 @@ from .domain.identifiers import (
 from .domain.jobs import JobKind, JobStatus, ProcessingRun
 from .domain.memory import PreferenceTarget
 from .domain.profile import ProfileCandidate, ProfileDiff, ProfileSnapshot
+from .domain.traces import ContextUsageTrace, ProviderExecutionTrace
 from .domain.types import JsonValue, UtcDatetime
 from .plugins.contracts import FeatureAggregator, FeatureExtractor
 from .plugins.registry import FeatureExtractorRegistry
@@ -62,11 +71,13 @@ from .sdk.async_client import (
     ContextOperations,
     EventOperations,
     FeatureOperations,
+    FeedbackOperations,
     JobOperations,
     MemoryOperations,
     PersonalizationEngine,
     ProfileOperations,
     SubjectOperations,
+    TraceOperations,
     from_components,
 )
 
@@ -142,6 +153,14 @@ __all__ = [
     "UtcDatetime",
     "context_request_digest",
     "from_components",
+    "ContextUsageTrace",
+    "FeedbackEventPayload",
+    "FeedbackKind",
+    "FeedbackOperations",
+    "OnlineFeedbackSummary",
+    "ProviderExecutionTrace",
+    "TraceOperations",
+    "TraceStatus",
 ]
 
 # This tuple is intentionally derived once from the frozen ``__all__`` list.

@@ -2,19 +2,23 @@ from .async_client import (
     ContextOperations,
     EventOperations,
     FeatureOperations,
+    FeedbackOperations,
     JobOperations,
     MemoryOperations,
     PersonalizationEngine,
     ProfileOperations,
     SubjectOperations,
     SystemClock,
+    TraceOperations,
     from_components,
 )
 from .client import (
     PersonalizationClient,
     SyncFeatureOperations,
+    SyncFeedbackOperations,
     SyncJobOperations,
     SyncPersonalizationClient,
+    SyncTraceOperations,
 )
 from .errors import (
     HTTPError,
@@ -41,6 +45,8 @@ __all__ = [
     "ContextOperations",
     "EventOperations",
     "FeatureOperations",
+    "FeedbackOperations",
+    "TraceOperations",
     "AsyncPersonalizationClient",
     "AsyncRemotePersonalizationClient",
     "MemoryOperations",
@@ -69,6 +75,8 @@ __all__ = [
     "SyncPersonalizationClient",
     "SyncFeatureOperations",
     "SyncJobOperations",
+    "SyncFeedbackOperations",
+    "SyncTraceOperations",
     "SystemClock",
     "from_components",
 ]

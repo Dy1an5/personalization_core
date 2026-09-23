@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable, Coroutine, Sequence
+from datetime import datetime
 from pathlib import Path
 from typing import Any, TypeVar
 from uuid import UUID
@@ -25,6 +26,9 @@ from personalization_core.application.dto import (
     PurgeResult,
     SubjectExport,
 )
+from personalization_core.application.online_evaluation_service import (
+    OnlineFeedbackSummary,
+)
 from personalization_core.domain.context import (
     Candidate,
     CandidateSet,
@@ -34,11 +38,16 @@ from personalization_core.domain.context import (
 )
 from personalization_core.domain.entities import Entity, EntityCreate
 from personalization_core.domain.features import FeatureState
+from personalization_core.domain.feedback import FeedbackEventPayload
 from personalization_core.domain.identifiers import SubjectRef
 from personalization_core.domain.jobs import ProcessingRun
 from personalization_core.domain.memory import MemoryRecord
 from personalization_core.domain.profile import ProfileDiff, ProfileSnapshot
 from personalization_core.domain.subjects import Subject
+from personalization_core.domain.traces import (
+    ContextUsageTrace,
+    ProviderExecutionTrace,
+)
 from personalization_core.ports.memory_extractor import ConversationMessage
 from personalization_core.ports.purge_tokens import PurgeToken
 from personalization_core.ports.repositories import (
@@ -330,6 +339,87 @@ class SyncSubjectOperations:
         )
 
 
+class SyncFeedbackOperations:
+    def __init__(self, client: PersonalizationClient) -> None:
+        self._client = client
+
+    def record_feedback(
+        self, subject: SubjectRef, payload: FeedbackEventPayload
+    ) -> EventIngestionResult:
+        return self._client._run(
+            lambda: self._client.engine.feedback.record_feedback(subject, payload)
+        )
+
+    def feedback_summary(
+        self,
+        subject: SubjectRef,
+        *,
+        window_start: datetime,
+        window_end: datetime,
+    ) -> OnlineFeedbackSummary:
+        return self._client._run(
+            lambda: self._client.engine.feedback.feedback_summary(
+                subject, window_start=window_start, window_end=window_end
+            )
+        )
+
+
+class SyncTraceOperations:
+    def __init__(self, client: PersonalizationClient) -> None:
+        self._client = client
+
+    def record_context_trace(
+        self,
+        subject: SubjectRef,
+        trace: ContextUsageTrace,
+        *,
+        source: str = "caller",
+    ) -> EventIngestionResult:
+        return self._client._run(
+            lambda: self._client.engine.traces.record_context_trace(
+                subject, trace, source=source
+            )
+        )
+
+    def record_provider_trace(
+        self,
+        subject: SubjectRef,
+        trace: ProviderExecutionTrace,
+        *,
+        source: str = "caller",
+    ) -> EventIngestionResult:
+        return self._client._run(
+            lambda: self._client.engine.traces.record_provider_trace(
+                subject, trace, source=source
+            )
+        )
+
+    def list_context_traces(
+        self, subject: SubjectRef, *, limit: int = 50, offset: int = 0
+    ) -> list[ContextUsageTrace]:
+        return self._client._run(
+            lambda: self._client.engine.traces.list_context_traces(
+                subject, limit=limit, offset=offset
+            )
+        )
+
+    def list_provider_traces(
+        self, subject: SubjectRef, *, limit: int = 50, offset: int = 0
+    ) -> list[ProviderExecutionTrace]:
+        return self._client._run(
+            lambda: self._client.engine.traces.list_provider_traces(
+                subject, limit=limit, offset=offset
+            )
+        )
+
+    def get_trace(
+        self, subject: SubjectRef, event_id: UUID
+    ) -> ContextUsageTrace | ProviderExecutionTrace | None:
+        return self._client._run(
+            lambda: self._client.engine.traces.get_trace(subject, event_id)
+        )
+
+
 class PersonalizationClient:
     """Synchronous Embedded/Remote wrapper for applications without an event loop."""
 
@@ -386,6 +476,8 @@ class PersonalizationClient:
         self.jobs = SyncJobOperations(self)
         self.context = SyncContextOperations(self)
         self.subjects = SyncSubjectOperations(self)
+        self.feedback = SyncFeedbackOperations(self)
+        self.traces = SyncTraceOperations(self)
 
     @classmethod
     def from_sqlite(cls, path: str | Path = ":memory:") -> PersonalizationClient:

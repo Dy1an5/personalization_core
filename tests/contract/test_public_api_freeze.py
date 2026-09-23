@@ -78,6 +78,14 @@ EXPECTED_PUBLIC_EXPORTS = (
     "UtcDatetime",
     "context_request_digest",
     "from_components",
+    "ContextUsageTrace",
+    "FeedbackEventPayload",
+    "FeedbackKind",
+    "FeedbackOperations",
+    "OnlineFeedbackSummary",
+    "ProviderExecutionTrace",
+    "TraceOperations",
+    "TraceStatus",
 )
 
 

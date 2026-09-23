@@ -8,10 +8,10 @@
 | --- | --- |
 | 当前版本 | v0.5.0 |
 | 主题 | 反馈、评估与可观测闭环 |
-| 计划进度 | 23/28 Step |
+| 计划进度 | 24/28 Step |
 | 当前 Phase | Phase 5：低置信度策略及公共入口 |
-| 当前 Step | Step 5.2 完成 |
-| 下一步 | Step 5.3 — 暴露反馈与追踪的 Python/Embedded API |
+| 当前 Step | Step 5.3 完成 |
+| 下一步 | Step 5.4 — 暴露 HTTP/Remote SDK 反馈和评估边界 |
 | 计划文件 | work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md |
 | 开发基线 | v0.4.0 ContextBundle、append-only Event、Feature/Profile 重建、Subject export/purge 和通用 evaluation |
 | 工作区状态 | 本计划初始化时 `git status --short --branch --untracked-files=all` 为干净 |
@@ -67,7 +67,7 @@
 
 - [x] Step 5.1 定义低置信度处置策略及决策结果
 - [x] Step 5.2 将置信度门控接入 Context/推断交接边界
-- [ ] Step 5.3 暴露反馈与追踪的 Python/Embedded API
+- [x] Step 5.3 暴露反馈与追踪的 Python/Embedded API
 - [ ] Step 5.4 暴露 HTTP/Remote SDK 反馈和评估边界
 - [ ] Step 5.5 验证完整反馈闭环、隐私和跨租户隔离
 
@@ -455,6 +455,24 @@
   - `uv run pytest -q tests/unit/application/test_context_service_v050_confidence.py` → 3 passed；v0.4 契约回归 `test_v040_context_baseline/scope + test_context_service_v040` → 33 passed（bundle golden 未变）。
   - `-m "unit or contract"` → 1384 passed, 146 deselected。
   - `ruff format --check`/`ruff check src tests` 通过；`pyright`（context_service + 测试）→ 0 errors；`git diff --check` 通过。
-- Commit message/hash：`feat(context): expose optional confidence guidance` / 见下方记录。
+- Commit message/hash：`feat(context): expose optional confidence guidance` / 短 hash `0b14a9e`。
 - 遗留问题：无。guidance 为旁路结构，不改默认排序/截断，不写 Event。
 - 下一步：Step 5.3 — 暴露反馈与追踪的 Python/Embedded API。
+
+### Step 5.3 — 暴露反馈与追踪的 Python/Embedded API（2026-09-23）
+
+- 实际操作：在 Embedded 引擎与同步客户端新增显式 `record_feedback`/`record_context_trace`/`record_provider_trace`、trace 列表/取回与授权的 `feedback_summary`；不暴露 Repository/ORM、不改旧方法语义、不加 HTTP 路由、不在 SDK 自动采集正文；未 bump `PUBLIC_API_VERSION`（保持 0.4.0，属发布决策）。
+- 涉及文件及作用：
+  - `sdk/async_client.py`：`FeedbackOperations`（record_feedback→FeedbackService.record；feedback_summary→OnlineEvaluationService）、`TraceOperations`（record_context/provider_trace、list_context/provider_traces、get_trace）；`PersonalizationEngine.__init__` 从已注入的 `event_service`+`uow_factory`+`clock` 内部构建 `FeedbackService`/`TraceService`/`OnlineEvaluationService` 并注册 `self.feedback`/`self.traces`（**未改 `from_components`/`cls` 签名**）；新增 `feedback_service`/`trace_service` 属性。
+  - `sdk/client.py`：`SyncFeedbackOperations`/`SyncTraceOperations` 以 `self._client._run(lambda: engine.<ns>.<m>(...))` 包装异步（同步仅包 async engine），embedded 分支注册 `self.feedback`/`self.traces`；remote 分支留待 Step 5.4。
+  - `sdk/__init__.py`：导出 4 个新 operations 类。
+  - `public.py`：导出 `FeedbackEventPayload`/`ContextUsageTrace`/`ProviderExecutionTrace`/`FeedbackKind`/`TraceStatus`/`FeedbackOperations`/`TraceOperations`/`OnlineFeedbackSummary`（追加到 `__all__` 尾，服务仍不导出）；`PUBLIC_API_VERSION` 保持 `0.4.0`。
+  - `tests/contract/test_public_api_freeze.py`：`EXPECTED_PUBLIC_EXPORTS` 追加同序 8 名。
+  - 新增 `tests/contract/test_v050_public_api.py`（导出存在、版本未 bump、服务不外泄）、`tests/contract/test_v050_embedded_sdk.py`（async round-trip、idempotent replay、跨 scope trace 拒绝、feedback summary、sync 与 async 一致）。
+- 验证命令与结果：
+  - `uv run pytest -q tests/contract/test_v050_public_api.py tests/contract/test_v050_embedded_sdk.py tests/contract/test_public_api_freeze.py` → 18 passed。
+  - `-m "unit or contract or e2e"` → 1422 passed, 122 deselected。
+  - `ruff format --check`/`ruff check src tests` 通过；`pyright src/personalization_core/sdk src/personalization_core/public.py` → 0 errors；`git diff --check` 通过。
+- Commit message/hash：`feat(sdk): expose feedback and trace methods` / 见下方记录。
+- 遗留问题：无。remote HTTP/Remote SDK 边界在 Step 5.4。
+- 下一步：Step 5.4 — 暴露 HTTP/Remote SDK 反馈和评估边界。
