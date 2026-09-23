@@ -8,10 +8,10 @@
 | --- | --- |
 | 当前版本 | v0.5.0 |
 | 主题 | 反馈、评估与可观测闭环 |
-| 计划进度 | 11/28 Step |
-| 当前 Phase | Phase 2：从事实重放派生结果 |
-| 当前 Step | Step 2.3 完成 |
-| 下一步 | Step 2.4 — 验证重放隔离、幂等性和历史可解释性 |
+| 计划进度 | 12/28 Step |
+| 当前 Phase | Phase 3：通用离线评测和指标 |
+| 当前 Step | Step 2.4 完成（Phase 2 完成） |
+| 下一步 | Step 3.1 — 定义领域无关评测 case 与数据集元数据 |
 | 计划文件 | work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md |
 | 开发基线 | v0.4.0 ContextBundle、append-only Event、Feature/Profile 重建、Subject export/purge 和通用 evaluation |
 | 工作区状态 | 本计划初始化时 `git status --short --branch --untracked-files=all` 为干净 |
@@ -46,7 +46,7 @@
 - [x] Step 2.1 定义有版本的重放请求、范围和报告
 - [x] Step 2.2 实现 Feature 与 Profile 确定性重放协调
 - [x] Step 2.3 实现 Context 重放和输出差异摘要
-- [ ] Step 2.4 验证重放隔离、幂等性和历史可解释性
+- [x] Step 2.4 验证重放隔离、幂等性和历史可解释性
 
 ### Phase 3：通用离线评测和指标
 
@@ -263,6 +263,22 @@
   - `uv run pytest -q tests/integration/sqlite/test_context_replay.py tests/unit/application/test_replay_service.py` → 10 passed。
   - `-m "unit or contract"` → 1289 passed, 141 deselected；`tests/integration/sqlite` → 51 passed。
   - `ruff format --check`/`ruff check src tests` 通过；`pyright src/personalization_core/application/replay_service.py` → 0 errors；`git diff --check` 通过。
-- Commit message/hash：`feat(replay): replay context with deterministic summaries` / 见下方记录。
+- Commit message/hash：`feat(replay): replay context with deterministic summaries` / `11ca8a66ffb9be9e01e30990e34c0e5b91425886`。
 - 遗留问题：无。Context 外部索引/provider 在 dry-run 不接入（保持确定性、无副作用）；若未来需要含 provider 的重放需显式注入并声明版本。
 - 下一步：Step 2.4 — 验证重放隔离、幂等性和历史可解释性（端到端矩阵）。
+
+### Step 2.4 — 验证重放隔离、幂等性和历史可解释性（2026-09-23）
+
+- 实际操作：新增端到端矩阵测试，在真实 SQLite 上验证 Event→Feature→Profile→Context 的可追溯性与非破坏性重放；**未修改生产代码**（未发现新缺陷）。
+- 涉及文件及作用：
+  - 新增 `tests/e2e/test_v050_replay_lifecycle.py`（自建 SQLite engine + `TopicExtractor` 注册 + `E2E_PIPELINE`）：
+    1. 非破坏 + 确定 + 可解释：3 事件重建 live，捕获 feature_states/profile_snapshots 原始行 sha256 指纹，dry-run 重放后指纹逐字段不变；两次重放 input/feature/profile digest 相同；report 记录 event_count=3、feature_count>0、replayability 含 “isolated store”（历史 FeatureState 只存最新的限制已声明）。
+    2. 未注册 pipeline 版本 → replayable False + FEATURE/UNKNOWN_PIPELINE。
+    3. 闭环：Context/Provider trace 落库并按同 scope 查询；纠正反馈经投影成显式 Memory；重复投影幂等不改 revision；跨租户引用同 trace id 被 `InvalidArgumentError` 统一拒绝（不泄露存在性）。
+    4. 同 idempotency_key 不同内容 → `IdempotencyConflictError`。
+- 验证命令与结果：
+  - `uv run pytest -q tests/e2e/test_v050_replay_lifecycle.py` → 4 passed；`tests/e2e` 全目录 → 24 passed。
+  - `ruff format --check`/`ruff check src tests` 通过；`pyright` 该测试 → 0 errors；`git diff --check` 通过。
+- Commit message/hash：`test(replay): verify isolated end to end replay` / 见下方记录。
+- 遗留问题：无。多维度 `request.dimensions` 目前仅单维下推（记录于此，需要时在评测/发布阶段扩展），其余重放边界均由矩阵覆盖。
+- 下一步：Phase 3 Step 3.1 — 定义领域无关评测 case 与数据集元数据。
