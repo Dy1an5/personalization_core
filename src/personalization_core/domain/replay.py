@@ -15,6 +15,7 @@ from typing import Literal
 from pydantic import Field, field_validator, model_validator
 
 from .base import FrozenDomainModel
+from .context import ContextRequest
 from .enums import ReplayMode, ReplayStage
 from .identifiers import SubjectRef
 from .types import JsonValue, NonEmptyString, UtcDatetime
@@ -46,6 +47,7 @@ class ReplayRequest(FrozenDomainModel):
     event_from: UtcDatetime | None = None
     event_to: UtcDatetime | None = None
     dimensions: list[NonEmptyString] | None = None
+    context_request: ContextRequest | None = None
 
     @field_validator("dimensions")
     @classmethod

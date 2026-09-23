@@ -8,10 +8,10 @@
 | --- | --- |
 | 当前版本 | v0.5.0 |
 | 主题 | 反馈、评估与可观测闭环 |
-| 计划进度 | 10/28 Step |
+| 计划进度 | 11/28 Step |
 | 当前 Phase | Phase 2：从事实重放派生结果 |
-| 当前 Step | Step 2.2 完成 |
-| 下一步 | Step 2.3 — 实现 Context 重放和输出差异摘要 |
+| 当前 Step | Step 2.3 完成 |
+| 下一步 | Step 2.4 — 验证重放隔离、幂等性和历史可解释性 |
 | 计划文件 | work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md |
 | 开发基线 | v0.4.0 ContextBundle、append-only Event、Feature/Profile 重建、Subject export/purge 和通用 evaluation |
 | 工作区状态 | 本计划初始化时 `git status --short --branch --untracked-files=all` 为干净 |
@@ -45,7 +45,7 @@
 
 - [x] Step 2.1 定义有版本的重放请求、范围和报告
 - [x] Step 2.2 实现 Feature 与 Profile 确定性重放协调
-- [ ] Step 2.3 实现 Context 重放和输出差异摘要
+- [x] Step 2.3 实现 Context 重放和输出差异摘要
 - [ ] Step 2.4 验证重放隔离、幂等性和历史可解释性
 
 ### Phase 3：通用离线评测和指标
@@ -247,6 +247,22 @@
   - `uv run pytest -q tests/unit/application/test_replay_service.py` → 6 passed。
   - `-m "unit or contract"` → 1289 passed, 137 deselected。
   - `ruff format --check`/`ruff check src tests` 通过；`pyright src/personalization_core/application` → 0 errors；`git diff --check` 通过。
-- Commit message/hash：`feat(replay): rebuild feature and profile in isolation` / 见下方记录。
+- Commit message/hash：`feat(replay): rebuild feature and profile in isolation` / `b2404f932a3a9bb7a51b112287d061174ee8a4c9`。
 - 遗留问题：显式 Memory 的完整重放投影留待 Step 2.3/2.4 与 Context 一起验证（本步 profile 由事件派生的 FeatureState 构建）；多维度 `request.dimensions` 目前仅单维下推，多维将在需要时逐个 rebuild 合并。
 - 下一步：Step 2.3 — 实现 Context 重放和输出差异摘要。
+
+### Step 2.3 — 实现 Context 重放和输出差异摘要（2026-09-23）
+
+- 实际操作：在 `ReplayService` 增加 Context 重放阶段，复用现有 `ContextService.resolve_context`（其外部 provider 全部可选，隔离构造即用），对固定 as_of + context_policy 版本重放 ContextBundle，只输出内容级结构摘要与计数，绝不持久化 Bundle/候选正文/query。
+- 涉及文件及作用：
+  - `src/personalization_core/domain/replay.py`：`ReplayRequest` 新增可选 `context_request: ContextRequest | None`（service 端强制覆盖 subject/as_of，忽略外部传入 subject 防伪造）。
+  - `src/personalization_core/application/replay_service.py`：新增 `_replay_stages`（feature→profile→context 分阶段，Context 失败仅记 CONTEXT 阶段错误、不影响 feature/profile）；`_read_window`/`_collect_memories` 现读取 active Memory **及其 Evidence 绑定**（`ResolvedPreference.evidence_refs` 至少 1，故必须带证据）；`_seed` 提交 memory+evidence 并 `bind_evidence`；新增 `_context_digest`（基于 structured 各栏 dimension/value_key/polarity/resolution/horizon/kind/scope/authority + query_hash + truncation 计数/原因 + metadata 版本，排除 generated_at/profile_id 等易变）与 `_context_count`；报告 context_count/context_digest 由 0/None 改为真实值。
+  - 新增 `tests/integration/sqlite/test_context_replay.py`：同输入两次重放 context_digest 相同且 >0、query 正文不出现在 `model_dump_json`；错误 policy 版本 → CONTEXT 阶段 UNREPLAYABLE 而 feature/profile 仍 replayable；as_of 越过 memory valid_until → context_count 0 且摘要变化；dry-run 后 live events/memories 计数不变。
+- 关键修复：初次实现 raw-copy Memory 未 `commit` 且未复制其 Evidence，导致隔离库 Profile 无法产出 `evidence_refs` 非空的偏好、Context 计数为 0；已补 commit + evidence 复制 + bind_evidence。
+- 验证命令与结果：
+  - `uv run pytest -q tests/integration/sqlite/test_context_replay.py tests/unit/application/test_replay_service.py` → 10 passed。
+  - `-m "unit or contract"` → 1289 passed, 141 deselected；`tests/integration/sqlite` → 51 passed。
+  - `ruff format --check`/`ruff check src tests` 通过；`pyright src/personalization_core/application/replay_service.py` → 0 errors；`git diff --check` 通过。
+- Commit message/hash：`feat(replay): replay context with deterministic summaries` / 见下方记录。
+- 遗留问题：无。Context 外部索引/provider 在 dry-run 不接入（保持确定性、无副作用）；若未来需要含 provider 的重放需显式注入并声明版本。
+- 下一步：Step 2.4 — 验证重放隔离、幂等性和历史可解释性（端到端矩阵）。
