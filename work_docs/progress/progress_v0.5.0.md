@@ -8,10 +8,10 @@
 | --- | --- |
 | 当前版本 | v0.5.0 |
 | 主题 | 反馈、评估与可观测闭环 |
-| 计划进度 | 22/28 Step |
+| 计划进度 | 23/28 Step |
 | 当前 Phase | Phase 5：低置信度策略及公共入口 |
-| 当前 Step | Step 5.1 完成 |
-| 下一步 | Step 5.2 — 将置信度门控接入 Context/推断交接边界 |
+| 当前 Step | Step 5.2 完成 |
+| 下一步 | Step 5.3 — 暴露反馈与追踪的 Python/Embedded API |
 | 计划文件 | work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md |
 | 开发基线 | v0.4.0 ContextBundle、append-only Event、Feature/Profile 重建、Subject export/purge 和通用 evaluation |
 | 工作区状态 | 本计划初始化时 `git status --short --branch --untracked-files=all` 为干净 |
@@ -66,7 +66,7 @@
 ### Phase 5：低置信度策略及公共入口
 
 - [x] Step 5.1 定义低置信度处置策略及决策结果
-- [ ] Step 5.2 将置信度门控接入 Context/推断交接边界
+- [x] Step 5.2 将置信度门控接入 Context/推断交接边界
 - [ ] Step 5.3 暴露反馈与追踪的 Python/Embedded API
 - [ ] Step 5.4 暴露 HTTP/Remote SDK 反馈和评估边界
 - [ ] Step 5.5 验证完整反馈闭环、隐私和跨租户隔离
@@ -441,6 +441,20 @@
   - `uv run pytest -q tests/unit/domain/test_confidence_policy.py tests/unit/application/test_confidence_policy_service.py tests/unit/domain/test_public_api.py tests/unit/domain/test_strict_models.py` → 151 passed。
   - `-m "unit or contract"` → 1381 passed, 146 deselected。
   - `ruff format --check`/`ruff check src tests` 通过；`pyright`（两服务 + 两测试）→ 0 errors；`git diff --check` 通过。
-- Commit message/hash：`feat(policy): add confidence handling recommendations` / 见下方记录。
+- Commit message/hash：`feat(policy): add confidence handling recommendations` / 短 hash `e5e3dae`。
 - 遗留问题：无。硬 gate 与 confidence 分离，confidence 永不单独删 mandatory/Evidence/conflict（Step 5.2 接入时遵守）。
 - 下一步：Step 5.2 — 将置信度门控接入 Context/推断交接边界。
+
+### Step 5.2 — 将置信度门控接入 Context/推断交接边界（2026-09-23）
+
+- 实际操作：以**附加式方法**在 Context 交接边界提供可选置信度建议，不改动 `resolve_context`，保证未配置时与 v0.4 完全相同；配置时仅在旁路给出结构化建议/原因码，绝不删 mandatory/Evidence/conflicts，Provider retry 仅建议。
+- 涉及文件及作用：
+  - `src/personalization_core/application/context_service.py`：新增 dataclass `ContextConfidenceGuidance`（section/coordinate/disposition）与方法 `ContextService.resolve_with_confidence_guidance(request, policy, *, calibrated=False)` → 内部调用不变的 `resolve_context` 得 bundle，`_confidence_guidance` 对 inferred_preferences/structured_interests 用 `recommend`（confidence + evidence/scope/conflict gate + calibration fallback）、对 structured_conflicts 走 conflict gate 得 REQUEST_CONFIRMATION；explicit/mandatory 不产建议。
+  - 新增 `tests/unit/application/test_context_service_v050_confidence.py`：guidance 版 bundle 与 plain `resolve_context` model_dump 逐字段相同、guidance 为 list、constraint-only bundle guidance 为空、aggressive 政策仍保留 hard constraint。
+- 验证命令与结果：
+  - `uv run pytest -q tests/unit/application/test_context_service_v050_confidence.py` → 3 passed；v0.4 契约回归 `test_v040_context_baseline/scope + test_context_service_v040` → 33 passed（bundle golden 未变）。
+  - `-m "unit or contract"` → 1384 passed, 146 deselected。
+  - `ruff format --check`/`ruff check src tests` 通过；`pyright`（context_service + 测试）→ 0 errors；`git diff --check` 通过。
+- Commit message/hash：`feat(context): expose optional confidence guidance` / 见下方记录。
+- 遗留问题：无。guidance 为旁路结构，不改默认排序/截断，不写 Event。
+- 下一步：Step 5.3 — 暴露反馈与追踪的 Python/Embedded API。

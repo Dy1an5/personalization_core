@@ -3,11 +3,18 @@ from __future__ import annotations
 import hashlib
 import math
 from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
 from pydantic import TypeAdapter
 
+from personalization_core.domain.confidence_policy import (
+    ConfidenceDisposition,
+    ConfidencePolicy,
+    ConfidenceSignals,
+    recommend,
+)
 from personalization_core.domain.context import (
     CONTEXT_POLICY_VERSION,
     ContextBuildMetadata,
@@ -71,6 +78,20 @@ _AUTHORITY_ORDER = {
 }
 
 
+@dataclass(frozen=True, slots=True)
+class ContextConfidenceGuidance:
+    """Advisory disposition for one behavioural Context item.
+
+    Never removes an item: hard constraints, explicit preferences and conflicts stay
+    in the bundle regardless of confidence. Confidence only annotates behavioural
+    results, and only after the evidence/scope/conflict gates.
+    """
+
+    section: str
+    coordinate: str
+    disposition: ConfidenceDisposition
+
+
 class ContextService:
     def __init__(
         self,
@@ -96,6 +117,77 @@ class ContextService:
         self._metrics = metrics
         self._token_estimator = token_estimator
         self._policy = ContextPolicy()
+
+    async def resolve_with_confidence_guidance(
+        self,
+        request: ContextRequest,
+        policy: ConfidencePolicy,
+        *,
+        calibrated: bool = False,
+    ) -> tuple[ContextBundle, list[ContextConfidenceGuidance]]:
+        """Resolve a bundle (unchanged v0.4 output) plus advisory confidence guidance.
+
+        ``resolve_context`` is called as-is, so the bundle is byte-identical to v0.4;
+        guidance is computed separately and never removes mandatory constraints,
+        explicit preferences or conflicts.
+        """
+
+        bundle = await self.resolve_context(request)
+        return bundle, self._confidence_guidance(bundle, policy, calibrated)
+
+    def _confidence_guidance(
+        self,
+        bundle: ContextBundle,
+        policy: ConfidencePolicy,
+        calibrated: bool,
+    ) -> list[ContextConfidenceGuidance]:
+        guidance: list[ContextConfidenceGuidance] = []
+        for preference in bundle.inferred_preferences:
+            signals = ConfidenceSignals(
+                has_evidence=bool(preference.provenance.evidence_refs),
+                in_scope=True,
+                has_explicit_conflict=False,
+                confidence=float(preference.confidence),
+                calibrated=calibrated,
+            )
+            guidance.append(
+                ContextConfidenceGuidance(
+                    section="inferred_preferences",
+                    coordinate=f"{preference.dimension}:{preference.value_key}",
+                    disposition=recommend(signals, policy),
+                )
+            )
+        for interest in bundle.structured_interests:
+            signals = ConfidenceSignals(
+                has_evidence=True,
+                in_scope=True,
+                has_explicit_conflict=False,
+                confidence=float(interest.confidence),
+                calibrated=calibrated,
+            )
+            guidance.append(
+                ContextConfidenceGuidance(
+                    section="structured_interests",
+                    coordinate=f"{interest.dimension}:{interest.value_key}",
+                    disposition=recommend(signals, policy),
+                )
+            )
+        for conflict in bundle.structured_conflicts:
+            signals = ConfidenceSignals(
+                has_evidence=True,
+                in_scope=True,
+                has_explicit_conflict=True,
+                confidence=None,
+                calibrated=calibrated,
+            )
+            guidance.append(
+                ContextConfidenceGuidance(
+                    section="structured_conflicts",
+                    coordinate=f"{conflict.dimension}:{conflict.value_key}",
+                    disposition=recommend(signals, policy),
+                )
+            )
+        return guidance
 
     async def explain_preference(
         self, subject: SubjectRef, dimension: str, value_key: str
