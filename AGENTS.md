@@ -6,18 +6,18 @@
 
 | 项目 | 状态 |
 | --- | --- |
-| 当前版本 | v0.4.0 |
-| 发布阶段 | v0.3.0 发布门禁完成；v0.4.0 ContextBundle 21/21 Step 完成、发布门禁通过、版本号已升到 0.4.0，尚未创建 tag、尚未 push |
+| 当前版本 | v0.5.0 |
+| 发布阶段 | v0.4.0 ContextBundle 21/21 Step 完成、发布门禁通过，尚未创建 tag、尚未 push；v0.5.0 计划已建立，尚未开始 Step 0.1 |
 | Core MVP | 已完成（技术验收） |
-| 总体实施状态 | v0.3.0 已规划 23 个 Step，已完成 23/23；v0.4.0 已规划 21 个 Step，已完成 21/21 |
+| 总体实施状态 | v0.3.0 已规划 23 个 Step，已完成 23/23；v0.4.0 已规划 21 个 Step，已完成 21/21；v0.5.0 已建立计划，尚未开始 |
 
 本文件中版本化路径里的 `<version>` 均指上表记录的“当前版本”。当前版本变更时，
 plan 和 progress 均切换到对应版本的文件。
 
 版本和进度以以下文件为准：
 
-- 当前执行进度：[work_docs/progress/progress_v0.4.0.md](work_docs/progress/progress_v0.4.0.md)
-- 当前版本的实施计划：[work_docs/plan/DEVELOPMENT_PLAN_v0.4.0.md](work_docs/plan/DEVELOPMENT_PLAN_v0.4.0.md)
+- 当前执行进度：[work_docs/progress/progress_v0.5.0.md](work_docs/progress/progress_v0.5.0.md)
+- 当前版本的实施计划：[work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md](work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md)
 - 计划外修改记录：[`work_docs/MAINTENANCE.md`](work_docs/MAINTENANCE.md)
 - 常用命令：[`work_docs/command.md`](work_docs/command.md)
 
