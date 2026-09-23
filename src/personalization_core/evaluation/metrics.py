@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable, Sequence
 
 from .models import (
@@ -10,6 +11,7 @@ from .models import (
     ConflictCase,
     ConstraintRetentionCase,
     ContextBaselineCase,
+    ContextQualityCase,
     EvidenceCoverageCase,
     FeatureExtractionCase,
     InferenceBaselineCase,
@@ -713,5 +715,106 @@ def brier_score(
         target,
         lower_is_better=True,
         definition="mean squared difference between confidence and correct(0/1)",
+        sample_count=len(cases),
+    )
+
+
+def _dcg(relevances: Sequence[int]) -> float:
+    return sum(
+        (2**rel - 1) / math.log2(rank + 2) for rank, rel in enumerate(relevances)
+    )
+
+
+def context_relevance_ndcg(
+    cases: Sequence[ContextQualityCase], target: float = 0.80
+) -> MetricResult:
+    """Normalized discounted cumulative gain over graded relevance ranking."""
+
+    total_dcg = 0.0
+    total_idcg = 0.0
+    for case in cases:
+        relevances = [item.relevance for item in case.ranked]
+        total_dcg += _dcg(relevances)
+        total_idcg += _dcg(sorted(relevances, reverse=True))
+    return _result(
+        "context_relevance_ndcg",
+        total_dcg,
+        total_idcg,
+        target,
+        definition="NDCG of the returned ranking against the ideal relevance ordering",
+        sample_count=len(cases),
+    )
+
+
+def context_constraint_compliance(
+    cases: Sequence[ContextQualityCase], target: float = 1.0
+) -> MetricResult:
+    """Required constraints retained plus forbidden constraints avoided."""
+
+    numerator = 0
+    denominator = 0
+    for case in cases:
+        required_retained = len(
+            set(case.required_constraints) & set(case.retained_constraints)
+        )
+        forbidden_violated = len(
+            set(case.forbidden_constraints) & set(case.violated_constraints)
+        )
+        numerator += required_retained + (
+            len(case.forbidden_constraints) - forbidden_violated
+        )
+        denominator += len(case.required_constraints) + len(case.forbidden_constraints)
+    return _result(
+        "context_constraint_compliance",
+        numerator,
+        denominator,
+        target,
+        definition="retained required plus non-violated forbidden constraints",
+        sample_count=len(cases),
+    )
+
+
+def context_conflict_exposure(
+    cases: Sequence[ContextQualityCase], target: float = 1.0
+) -> MetricResult:
+    """Fraction of expected conflicts that were surfaced (never silently dropped)."""
+
+    numerator = sum(
+        _intersection_size(case.expected_conflicts, case.surfaced_conflicts)
+        for case in cases
+    )
+    denominator = sum(len(set(case.expected_conflicts)) for case in cases)
+    return _result(
+        "context_conflict_exposure",
+        numerator,
+        denominator,
+        target,
+        definition="expected conflicts surfaced over all expected conflicts",
+        sample_count=len(cases),
+    )
+
+
+def context_token_efficiency(
+    cases: Sequence[ContextQualityCase], target: float = 0.0
+) -> MetricResult:
+    """Relevant items returned per estimated token.
+
+    ``estimated_tokens`` comes from a versioned estimator, so this measures the
+    return on an ESTIMATED budget, not a real model token count; the estimator
+    name/version are provenance only and never change the numeric value.
+    """
+
+    numerator = sum(
+        sum(1 for item in case.ranked if item.relevance > 0) for case in cases
+    )
+    denominator = sum(case.estimated_tokens for case in cases)
+    return _result(
+        "context_token_efficiency",
+        numerator,
+        denominator,
+        target,
+        definition=(
+            "relevant items per estimated token (estimator-based, not real cost)"
+        ),
         sample_count=len(cases),
     )

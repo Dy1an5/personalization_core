@@ -8,10 +8,10 @@
 | --- | --- |
 | 当前版本 | v0.5.0 |
 | 主题 | 反馈、评估与可观测闭环 |
-| 计划进度 | 15/28 Step |
+| 计划进度 | 16/28 Step |
 | 当前 Phase | Phase 3：通用离线评测和指标 |
-| 当前 Step | Step 3.3 完成 |
-| 下一步 | Step 3.4 — 实现 Context 相关性、约束、冲突和 token 效率指标 |
+| 当前 Step | Step 3.4 完成 |
+| 下一步 | Step 3.5 — 接入离线回放评测运行器、报告与 CLI |
 | 计划文件 | work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md |
 | 开发基线 | v0.4.0 ContextBundle、append-only Event、Feature/Profile 重建、Subject export/purge 和通用 evaluation |
 | 工作区状态 | 本计划初始化时 `git status --short --branch --untracked-files=all` 为干净 |
@@ -53,7 +53,7 @@
 - [x] Step 3.1 定义领域无关评测 case 与数据集元数据
 - [x] Step 3.2 实现 Feature 提取、偏好准确率和证据覆盖率指标
 - [x] Step 3.3 实现置信度校准指标及分桶报告
-- [ ] Step 3.4 实现 Context 相关性、约束、冲突和 token 效率指标
+- [x] Step 3.4 实现 Context 相关性、约束、冲突和 token 效率指标
 - [ ] Step 3.5 接入离线回放评测运行器、报告与 CLI
 
 ### Phase 4：Provider 对比与线上反馈评测
@@ -327,6 +327,22 @@
   - `uv run pytest -q tests/unit/evaluation/test_v050_calibration.py tests/evaluation` → 28 passed, 1 skipped。
   - `-m "unit or contract"` → 1318 passed, 145 deselected。
   - `ruff format --check`/`ruff check src tests` 通过；`pyright`（evaluation + 校准测试）→ 0 errors；`git diff --check` 通过。
-- Commit message/hash：`feat(evaluation): report confidence calibration` / 见下方记录。
+- Commit message/hash：`feat(evaluation): report confidence calibration` / 短 hash `ae6d72d`。
 - 遗留问题：无。report.py 未改（既有 Markdown 表已通用渲染 `report.calibration`）。
 - 下一步：Step 3.4 — 实现 Context 相关性、约束、冲突和 token 效率指标。
+
+### Step 3.4 — 实现 Context 相关性、约束、冲突和 token 效率指标（2026-09-23）
+
+- 实际操作：为 Context 质量四类维度实现独立纯指标（不合成万能分数）；把 token 估算的 estimator name/version 作为 provenance 显式标注（估算非真实成本）。
+- 涉及文件及作用：
+  - `src/personalization_core/evaluation/models.py`：`ContextQualityCase` 增加 `estimator_name`/`estimator_version`（默认 unspecified），使 token 效率明确标注估算器来源。
+  - `src/personalization_core/evaluation/metrics.py`：`context_relevance_ndcg`（graded NDCG，ΣDCG/ΣIDCG，无相关信号或空→raise）、`context_constraint_compliance`（required 保留 + forbidden 未违反，分母=required+forbidden，空→raise）、`context_conflict_exposure`（surfaced∩expected/expected，空→raise）、`context_token_efficiency`（relevance>0 条数 / Σestimated_tokens，definition 标明 estimator-based，空→raise）；`import math` + `_dcg` 辅助。
+  - `evaluation/__init__.py`：导出 4 指标。
+  - 新增 `tests/unit/evaluation/test_v050_context_metrics.py`：理想排序 NDCG=1 / 反序<1 / 全零与空 unavailable；约束保留与违反计分；冲突 surfaced vs hidden vs 空；token 效率数值不受 estimator_version 变化影响、definition 含 “estimated”、空 raise。
+- 验证命令与结果：
+  - `uv run pytest -q tests/unit/evaluation/test_v050_context_metrics.py tests/evaluation` → 27 passed, 1 skipped。
+  - `-m "unit or contract"` → 1323 passed, 145 deselected。
+  - `ruff format --check`/`ruff check src tests` 通过；`pyright src/personalization_core/evaluation` → 0 errors；`git diff --check` 通过。
+- Commit message/hash：`feat(evaluation): measure context quality and token efficiency` / 见下方记录。
+- 遗留问题：这些指标尚未接入 `run_evaluation`（Step 3.5 统一接线并加 CLI）。
+- 下一步：Step 3.5 — 接入离线回放评测运行器、报告与 CLI。

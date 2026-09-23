@@ -347,6 +347,8 @@ class ContextQualityCase(_EvaluationModel):
     surfaced_conflicts: list[NonEmptyString] = Field(default_factory=list)
     relevant_item_count: int = Field(ge=1, strict=True)
     estimated_tokens: int = Field(ge=1, strict=True)
+    estimator_name: NonEmptyString = "unspecified"
+    estimator_version: NonEmptyString = "unspecified"
 
     @model_validator(mode="after")
     def validate_case(self) -> Self:
