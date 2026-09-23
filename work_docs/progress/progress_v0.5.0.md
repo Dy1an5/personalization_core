@@ -8,10 +8,10 @@
 | --- | --- |
 | 当前版本 | v0.5.0 |
 | 主题 | 反馈、评估与可观测闭环 |
-| 计划进度 | 26/28 Step |
+| 计划进度 | 27/28 Step |
 | 当前 Phase | Phase 6：文档与发布门禁 |
-| 当前 Step | Step 5.5 完成 |
-| 下一步 | Step 6.1 — 完成反馈、追踪、重放和评测文档 |
+| 当前 Step | Step 6.1 完成 |
+| 下一步 | Step 6.2 — 完成 v0.5.0 全量验证与发布准备 |
 | 计划文件 | work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md |
 | 开发基线 | v0.4.0 ContextBundle、append-only Event、Feature/Profile 重建、Subject export/purge 和通用 evaluation |
 | 工作区状态 | 本计划初始化时 `git status --short --branch --untracked-files=all` 为干净 |
@@ -73,7 +73,7 @@
 
 ### Phase 6：文档与发布门禁
 
-- [ ] Step 6.1 完成反馈、追踪、重放和评测文档
+- [x] Step 6.1 完成反馈、追踪、重放和评测文档
 - [ ] Step 6.2 完成 v0.5.0 全量验证与发布准备
 
 ## 执行记录
@@ -509,6 +509,21 @@
   - 叠加既有闭环相关 e2e/integration（replay lifecycle、feedback_trace_privacy、feedback_projection、online_evaluation、trace_events）→ 16 passed。
   - `-m "unit or contract or e2e"` → 1444 passed, 124 deselected（aiosqlite 线程收尾 “Event loop is closed” warning 非失败）。
   - `ruff format`/`ruff check src tests` 通过；`pyright`（全量）→ 0 errors；`git diff --check` 通过。
-- Commit message/hash：`test(e2e): verify v0.5 feedback loop and privacy` / 见下方记录。
+- Commit message/hash：`test(e2e): verify v0.5 feedback loop and privacy` / 短 hash `8c38c19`。
 - 遗留问题：无。Phase 6 文档与发布门禁待办（Step 6.1/6.2）。
 - 下一步：Step 6.1 — 完成反馈、追踪、重放和评测文档。
+
+### Step 6.1 — 完成反馈、追踪、重放和评测文档（2026-09-23）
+
+- 实际操作：**仅文档**，未改运行时代码/DTO/API/migration/依赖/包版本/CHANGELOG。同步 Step 0.2 冻结的契约文档到“已实现”现实，并新增两篇使用文档，再在 README/user-guide/api/sdk/embedded-quickstart/privacy 里补入口链接与脱敏示例；只写 v0.5.0 已交付行为。
+- 涉及文件及作用：
+  - 新增 `docs/replay-and-observability-v0.5.md`：反馈闭环图、Embedded/HTTP/Remote 上报 feedback、trace（error/skip 可解释）、线上汇总（聚合无正文、半开窗口、无未认证 trace 读）、显式纠正→显式 Memory、`ReplayRequest/ReplayReport` 读法与 dry-run 非破坏/确定性/版本限制、低置信度 `recommend` 固定门控、export/purge 覆盖。
+  - 新增 `docs/evaluation-v0.5.md`：三态分离、数据集元数据与领域中性 case 集（内嵌真实 `quality_v050.json` 片段）、各指标分子/分母/方向/空样本 unavailable 口径、校准（bins/ECE/Brier）、线上比率以 `shown` 为分母且带选择/暴露偏差注记、Provider 对比公平规则（共享 case、error/skip 计 miss、稳定 tie-break、无正文）、runner/report/CLI（`personalization-core-eval`、`-m ...evaluation.cli`、退出码）。
+  - 同步 `docs/feedback-contract-v0.5.md`：状态改“v0.5.0 已实现”；§3 更正 `trace_id` 由**调用方拥有/mint**（`ContextBuildMetadata` 无 trace_id，Core 不自动铸造）；§13 列出已落地 HTTP/SDK 入口、`PUBLIC_API_VERSION` 仍 0.4.0、replay 非 HTTP 路由。
+  - `README.md`：阅读清单加三链接 + “它如何工作”段加 v0.5 闭环说明；`docs/user-guide.md`：新增“反馈、追踪、重放与评测闭环（v0.5）”小节含 SDK 示例；`docs/api.md`：新增 v0.5 四端点表、包裹体、scope/未知字段/created-replayed/窗口与无正文与无 trace 读说明；`docs/privacy.md`：新增 v0.5 事件复用 events 表的 export/purge/审计/scope 与无正文小节；`docs/sdk-quickstart.md`/`docs/embedded-quickstart.md`：各加 v0.5 feedback/trace/summary 示例段。
+- 验证命令与结果：
+  - 临时脚本抽取所有 ```json 代码块 `json.loads`：全部解析通过；正则抽取相对链接 `](...)` 对 `docs/`（README 用仓库根）逐一存在性检查：全部可解析（含新链到 `replay-and-observability-v0.5.md`/`evaluation-v0.5.md`）。
+  - `git diff --check` → 通过（exit 0）。无运行时代码/迁移/依赖改动，无需运行代码测试。
+- Commit message/hash：`docs(v0.5): document feedback and evaluation loop` / 见下方记录。
+- 遗留问题：无。发布门禁（ruff/pyright/全量提升权限测试/build/release_smoke、28/28 核对、不 push/不 tag）在 Step 6.2。
+- 下一步：Step 6.2 — 完成 v0.5.0 全量验证与发布准备。

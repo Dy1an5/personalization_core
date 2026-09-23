@@ -1,12 +1,13 @@
 # v0.5 Feedback, Trace, Replay & Evaluation Contract
 
-Status: frozen for implementation (Step 0.2). Normative for v0.5.0.
+Status: implemented in v0.5.0 (Phases 1–5); still normative for the field contract.
 Baseline of what exists today: `work_docs/plan/v0.5-baseline-audit.md`.
+Usage guides for the shipped behaviour: `replay-and-observability-v0.5.md` (feedback +
+trace + replay + low-confidence) and `evaluation-v0.5.md` (offline / provider / online).
 This document turns the principles in `work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md` §2 and §6
-into concrete Event fields, size limits and compatibility rules. It adds no runtime behaviour
-by itself; later Steps (Phase 1+) implement it. When a later Step finds this contract
-impossible without a new table, migration or a public Event-schema change, it must mark `[!]`
-and stop rather than inventing another architecture.
+into concrete Event fields, size limits and compatibility rules. When a later Step found this
+contract impossible without a new table, migration or a public Event-schema change, it was
+required to mark `[!]` and stop; no such deviation was needed — all of it shipped Event-only.
 
 ## 1. Invariants
 
@@ -80,13 +81,16 @@ digests the normalized content, which includes `properties`).
   scope with same key → `DIFFERENT_SCOPE` → rejected as `InvalidArgumentError`.
 - `source` (≤100) names the ingesting channel, e.g. `app-ui`, `api`, `sdk`; it is scope
   metadata, not feedback content.
-- **`trace_id`**: a UUIDv4 string (≤36) minted when a Context is built and returned to the
-  caller in `ContextBuildMetadata`. A `ContextUsageTrace` carries the same `trace_id` it
-  describes; a `ProviderExecutionTrace` carries its own `trace_id` plus
-  `context_trace_id` pointing at the Context it consumed; `FeedbackEventPayload` may carry
-  `trace_id` and/or `decision_id`. Any `trace_id`/`decision_id` a feedback references MUST
-  resolve to an Event within the **same** subject scope, else the reference is rejected
-  without revealing whether the target exists elsewhere (Step 1.2).
+- **`trace_id`**: a UUIDv4 string (≤36) **owned by the caller** — it generates one when it
+  builds a Context and threads it through the `ContextUsageTrace`, the downstream
+  `ProviderExecutionTrace.context_trace_id`, and any `FeedbackEventPayload.trace_id`. In
+  v0.5.0 Core does **not** mint or return a `trace_id` on `ContextBuildMetadata`; it stays a
+  caller correlation id so no state write is needed to make a build traceable. A
+  `ContextUsageTrace` carries the `trace_id` it describes; a `ProviderExecutionTrace` carries its
+  own `trace_id` plus `context_trace_id`; `FeedbackEventPayload` may carry `trace_id` and/or
+  `decision_id`. Any `trace_id`/`decision_id` a feedback references MUST resolve to an Event
+  within the **same** subject scope, else the reference is rejected without revealing whether the
+  target exists elsewhere (Step 1.2).
 
 ## 4. Feedback payload (`feedback-1.0`)
 
@@ -380,7 +384,13 @@ in the existing `events` table:
 - Fully additive over v0.4: no existing `Event` public field, `EventFilter`, export field, or
   derived-state write path changes to accommodate feedback/trace. `schema_version` and
   `event_type` already exist.
-- `PUBLIC_API_VERSION` and `public.py` exports are **not** bumped by this contract; new public
-  entry points are added in Step 5.3/5.4 following the repo compatibility policy.
+- New public entry points shipped in Step 5.3/5.4 (`personalization_core.public` exports for
+  `FeedbackEventPayload`/`FeedbackChange`/`FeedbackKind`/`ContextUsageTrace`/
+  `ProviderExecutionTrace`/`TraceStatus` + the embedded/remote `feedback`/`traces` operation
+  groups, and the HTTP `feedback` router). `PUBLIC_API_VERSION` stays `0.4.0` — the version
+  bump is a release decision (Step 6.2), not an implicit consequence of adding entry points.
+- HTTP surface: `POST /v1/subjects/{id}/feedback`, `/traces/context`, `/traces/provider` and
+  `GET /v1/subjects/{id}/feedback/summary`. There is deliberately **no** unauthenticated
+  trace-read route and **no** replay HTTP route (replay is an application service in v0.5.0).
 - Migration head stays at `0006`; feedback/trace/online-reads are port/service additions, not
   migrations.

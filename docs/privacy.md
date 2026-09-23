@@ -111,3 +111,24 @@ model answer changes Core only when the caller explicitly ingests it as a new
 Event or Memory with its own provenance. See
 [`context-llm-boundary.md`](context-llm-boundary.md) for the full boundary and
 the tests that pin it.
+
+## v0.5 feedback, trace and evaluation events
+
+`feedback.recorded`, `trace.context_usage` and `trace.provider_execution` are ordinary
+append-only Events in the same `events` table, so they inherit every guarantee above with no new
+table, field or migration:
+
+- **No body by construction.** The payload models are `extra="forbid"` and bounded to ids,
+  controlled enums, counts and canonical 64-hex digests. There is no field that can carry a
+  candidate text, prompt, raw provider response, or natural-language answer, and an unknown key
+  is rejected before any Event is built.
+- **Export** includes these Events with their `schema_version` and properties (which hold no
+  body), and pulls the Event-backed Evidence that an explicit correction created.
+- **Purge** deletes them by `(tenant_id, namespace, subject_id)` regardless of `event_type`;
+  the retained `purge_audit_log` row stays counts/digest only.
+- **Reads are scope-bounded.** The online feedback summary and the SDK trace reads see exactly
+  one authenticated subject's window and return aggregates, never raw properties; a feedback
+  that references a `trace_id` outside its own subject is rejected identically to a missing one,
+  so cross-scope existence is never disclosed. Metrics/report bodies are absent by the same
+  whitelist. See [`replay-and-observability-v0.5.md`](replay-and-observability-v0.5.md) and
+  [`feedback-contract-v0.5.md`](feedback-contract-v0.5.md) §4–§8 for the normative fields.

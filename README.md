@@ -137,6 +137,8 @@ Core 保存原始事件这一事实来源；Memory、Feature State、Profile Sna
 
 Context Bundle 交给调用方后即结束：Core 不调用 LLM、不生成或解析自然语言，也不会把模型答案写回事实。候选（Candidate）和模型输出始终属于调用方；要把结论变成事实，必须显式写入 Event 或 Memory。边界定义见 [`docs/context-llm-boundary.md`](docs/context-llm-boundary.md)。
 
+从 v0.5 起，调用方可把「上下文如何被使用、用户如何反馈」也作为**只追加事实**显式写回：`feedback.recorded`、`trace.context_usage`、`trace.provider_execution` 三类 Event 复用既有事件存储，不新增表或迁移；显式纠正经治理生成带 Event 证据的显式 Memory，并可在隔离单元里对 Feature/Profile/Context 做**确定性、非破坏**重放与离线/Provider/线上三态评测。反馈是计数而非标签，任何报告与汇总都不含正文。用法与边界见 [`docs/replay-and-observability-v0.5.md`](docs/replay-and-observability-v0.5.md) 和 [`docs/evaluation-v0.5.md`](docs/evaluation-v0.5.md)。
+
 ## 最重要的三个概念
 
 | 概念 | 你可以把它理解为 | 关键语义 |
@@ -161,6 +163,9 @@ Context Bundle 交给调用方后即结束：Core 不调用 LLM、不生成或�
 - [`docs/durable-jobs.md`](docs/durable-jobs.md)：Embedded drain、Server worker、lease、retry 和故障恢复。
 - [`docs/migration-compatibility-0.3.0.md`](docs/migration-compatibility-0.3.0.md)：v0.2→v0.3 迁移和回滚限制。
 - [`docs/context-contract-v0.4.md`](docs/context-contract-v0.4.md)：v0.4 Context 分栏、排序、token 预算和重放契约。
+- [`docs/feedback-contract-v0.5.md`](docs/feedback-contract-v0.5.md)：v0.5 反馈、追踪、重放与评测的字段契约。
+- [`docs/replay-and-observability-v0.5.md`](docs/replay-and-observability-v0.5.md)：如何上报反馈/trace、解读重放报告与低置信度处置。
+- [`docs/evaluation-v0.5.md`](docs/evaluation-v0.5.md)：离线评测、Provider 对比与线上反馈指标的边界和口径。
 - [`docs/context-llm-boundary.md`](docs/context-llm-boundary.md)：Context 与调用方 LLM/排序系统的职责边界。
 - [`docs/privacy.md`](docs/privacy.md)：导出、软删除、purge、审计和 Provider 数据出站边界。
 - [`docs/architecture.md`](docs/architecture.md)：模块边界和依赖方向。

@@ -91,3 +91,57 @@ Core never calls a model and never writes a model answer back. To record a concl
 ingest it yourself — `client.events.ingest_event(...)` for observed behaviour or
 `client.memories.add(...)` for something the user stated — so it carries your authority
 and provenance. See [`context-llm-boundary.md`](context-llm-boundary.md).
+
+## v0.5 feedback, traces and online summary
+
+The remote client exposes the same `feedback` / `traces` groups and the exact same
+strict domain DTOs as the embedded engine; serialization is equivalent, and scope still
+comes only from the token + `X-Namespace` + path `subject_id`, never the body.
+
+```python
+from uuid import uuid4
+from datetime import UTC, datetime
+from personalization_core.public import (
+    ContextUsageTrace,
+    FeedbackEventPayload,
+    FeedbackKind,
+)
+
+now = datetime.now(UTC)
+
+# A feedback fact (behavioural, not a label). Idempotency-Key may also be set as a header.
+await client.feedback.record_feedback(
+    "user-1",
+    FeedbackEventPayload(
+        feedback_kind=FeedbackKind.ACCEPTED,
+        source="app-ui",
+        idempotency_key="fb-0001",
+        occurred_at=now,
+    ),
+)
+
+# A caller-minted context trace, correlated to the same trace_id a later feedback uses.
+await client.traces.record_context_trace(
+    "user-1",
+    ContextUsageTrace(
+        trace_id=str(uuid4()),
+        context_algorithm_version="context-resolver-2.0",
+        context_policy_version="context-policy-2.0",
+        as_of=now,
+        bundle_digest="0" * 64,
+        occurred_at=now,
+    ),
+)
+
+# Aggregate read only — returns counts/rates for the window, never raw properties.
+summary = await client.feedback.feedback_summary(
+    "user-1", window_start=now, window_end=now  # window_end is exclusive
+)
+```
+
+Like the embedded path, there is no unauthenticated trace-read route: a `feedback` whose
+`trace_id` falls outside the caller's subject is rejected the same way as a missing one.
+Field limits and the replay/evaluation boundaries live in
+[`feedback-contract-v0.5.md`](feedback-contract-v0.5.md),
+[`replay-and-observability-v0.5.md`](replay-and-observability-v0.5.md) and
+[`evaluation-v0.5.md`](evaluation-v0.5.md).

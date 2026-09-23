@@ -223,3 +223,44 @@ leave the process. If a model's conclusion should become a fact, ingest it expli
 (`engine.events.ingest_event(...)` or `engine.memories.add_memory(...)`) and then
 refresh the Profile; see
 [`context-llm-boundary.md`](context-llm-boundary.md) for that boundary.
+
+## v0.5 feedback, traces and replay
+
+The engine adds `feedback` and `traces` groups that reuse the same append-only Event
+store (no new table or migration). Scope is always the `subject` you pass; the payload
+never carries one, and no body is ever stored.
+
+```python
+from datetime import UTC, datetime
+from uuid import uuid4
+from personalization_core.public import FeedbackEventPayload, FeedbackKind
+
+now = datetime.now(UTC)
+result = await engine.feedback.record_feedback(
+    subject,
+    FeedbackEventPayload(
+        feedback_kind=FeedbackKind.ACCEPTED,
+        source="app-ui",
+        idempotency_key="fb-0001",
+        occurred_at=now,
+    ),
+)
+assert result.status.value in {"created", "replayed"}
+
+summary = await engine.feedback.feedback_summary(
+    subject, window_start=now, window_end=now  # window_end is exclusive
+)
+```
+
+`shown`/`accepted`/`rejected`/`skipped` are behavioural counts only. An explicit
+correction (`corrected`/`modified` with a structured `change`) becomes a governed,
+Event-backed explicit Memory **only** through `FeedbackProjectionService`, and a later
+`profiles.refresh` + `context.resolve` then reflects it. Deterministic, non-destructive
+`ReplayService` (an application service) and the low-confidence `recommend` policy rebuild
+and annotate the same derived state without mutating it in `dry_run`.
+
+Full walkthrough — trace recording, `ReplayReport` interpretation, evaluation modes and
+the export/purge coverage — is in
+[`replay-and-observability-v0.5.md`](replay-and-observability-v0.5.md),
+[`evaluation-v0.5.md`](evaluation-v0.5.md) and the
+[`feedback-contract-v0.5.md`](feedback-contract-v0.5.md) field contract.

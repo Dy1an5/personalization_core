@@ -131,6 +131,43 @@ service) records `context_builds_total{status,truncated}`; labels pass through
 `safe_metric_label`, so no subject, query or body text can appear in a metric name.
 Exposing that registry over HTTP is a deployment concern and is not a Core route.
 
+## v0.5 feedback, trace and online-summary endpoints
+
+Three append-only fact types and one aggregate read join the same `/v1` surface. The
+authenticated Bearer tenant plus `X-Namespace` and the path `subject_id` are the **only**
+source of scope; the wrapped payload never carries a tenant/namespace/subject id. Bodies are
+strictly wrapped (`{"feedback": …}` / `{"trace": …}`) and reject unknown fields with
+`400 INVALID_ARGUMENT`, exactly like the v0.4 context request.
+
+| Route | Purpose | Status |
+| --- | --- | --- |
+| `POST /v1/subjects/{id}/feedback` | record a `feedback.recorded` fact | `201` created / `200` replayed |
+| `POST /v1/subjects/{id}/traces/context` | record a `trace.context_usage` summary | `201` / `200` |
+| `POST /v1/subjects/{id}/traces/provider` | record a `trace.provider_execution` summary | `201` / `200` |
+| `GET /v1/subjects/{id}/feedback/summary` | windowed aggregate counts/rates | `200` |
+
+```http
+POST /v1/subjects/user-1/feedback
+Authorization: Bearer <token>
+Idempotency-Key: fb-0001
+
+{ "feedback": { "feedback_kind": "accepted", "source": "app-ui",
+  "idempotency_key": "fb-0001", "occurred_at": "2026-09-23T10:15:00Z" } }
+```
+
+`Idempotency-Key` is honoured exactly like event ingestion (a feedback's own derived key applies
+when the header is absent). The summary `GET` requires timezone-aware `window_start` and
+`window_end` (a naive bound or `window_end <= window_start` is `400`; the end is exclusive), and
+returns **aggregates only** — `counts`, `shown`, `exposures`, `schema_versions`,
+`ignored_unknown_schema`, `corrupt_events` and `rates` — never raw `Event.properties`.
+
+There is intentionally **no unauthenticated trace-read route**: a trace can only be read back
+through the embedded/remote SDK scoped to the caller's own subject, and a feedback whose
+`trace_id` falls outside that subject is rejected the same way as a missing one (`400`), so the
+API never confirms whether a trace exists in another scope. Replay is not an HTTP route in
+v0.5.0; see [`replay-and-observability-v0.5.md`](replay-and-observability-v0.5.md). The frozen
+field/limit contract is [`feedback-contract-v0.5.md`](feedback-contract-v0.5.md).
+
 ## v0.3 inference and Job endpoints
 
 `POST /v1/subjects/{subject_id}/profiles:rebuild` accepts the optional profile

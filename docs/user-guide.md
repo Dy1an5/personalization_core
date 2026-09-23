@@ -326,6 +326,58 @@ result = await engine.subjects.purge(subject, purge_token.token)
 
 Purge 会清理关系数据、全文索引和向量索引，并保留一条不含用户正文的最小责任审计记录。完整隐私边界见 [`privacy.md`](privacy.md)。
 
+## 反馈、追踪、重放与评测闭环（v0.5）
+
+v0.5 让调用方把「画像/上下文如何被用于决策、用户如何反馈」作为**只追加事实**显式写回，复用既有 `events` 表，不新增表或迁移。三条不变量：反馈与 trace 只存 id、受控枚举、计数与规范化 digest，**永不存正文**；scope 恒由认证层注入；派生结论的回写只能走显式纠正路径。
+
+反馈是**计数而非标签**：`shown`/`accepted`/`rejected`/`skipped` 只进入线上统计，不会生成显式 Memory、不会改 Profile；只有带结构化 `change` 的 `modified`/`corrected` 经 `FeedbackProjectionService` 才会生成有 Event 证据的显式 Memory。
+
+```python
+from datetime import UTC, datetime
+from personalization_core.domain.enums import FeedbackKind
+from personalization_core.domain.feedback import FeedbackEventPayload
+
+# 1) 记一条反馈事实（feedback 不当作标签）
+await engine.feedback.record_feedback(
+    subject,
+    FeedbackEventPayload(
+        feedback_kind=FeedbackKind.ACCEPTED,
+        source="app-ui",
+        idempotency_key="fb-0001",
+        occurred_at=datetime.now(UTC),
+    ),
+)
+
+# 2) 记调用方 trace：trace_id 由调用方生成并贯穿 context/provider/feedback
+from uuid import uuid4
+from personalization_core.domain.traces import ContextUsageTrace
+
+trace_id = str(uuid4())
+await engine.traces.record_context_trace(
+    subject,
+    ContextUsageTrace(
+        trace_id=trace_id,
+        context_algorithm_version="context-resolver-2.0",
+        context_policy_version="context-policy-2.0",
+        as_of=datetime.now(UTC),
+        bundle_digest="0" * 64,
+        occurred_at=datetime.now(UTC),
+    ),
+)
+
+# 3) 读取授权的线上反馈聚合（只返回计数/比率，不含原始 properties）
+summary = await engine.feedback.feedback_summary(
+    subject, window_start=start, window_end=end
+)
+```
+
+显式纠正进入后续重建、确定性非破坏重放、`ReplayReport` 读法、低置信度处置，以及离线 /
+Provider 对比 / 线上三态评测的指标口径与 CLI，分别见
+[`replay-and-observability-v0.5.md`](replay-and-observability-v0.5.md) 与
+[`evaluation-v0.5.md`](evaluation-v0.5.md)；字段与尺寸契约见
+[`feedback-contract-v0.5.md`](feedback-contract-v0.5.md)。HTTP 与 Remote SDK 走同样的
+`feedback`/`traces` 入口，见 [`api.md`](api.md) 和 [`sdk-quickstart.md`](sdk-quickstart.md)。
+
 ## 10. HTTP Server 与 Remote SDK
 
 ### 启动 Server
