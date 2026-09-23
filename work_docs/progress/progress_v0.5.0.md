@@ -8,10 +8,10 @@
 | --- | --- |
 | 当前版本 | v0.5.0 |
 | 主题 | 反馈、评估与可观测闭环 |
-| 计划进度 | 17/28 Step |
+| 计划进度 | 18/28 Step |
 | 当前 Phase | Phase 4：Provider 对比与线上反馈评测 |
-| 当前 Step | Step 3.5 完成（Phase 3 完成） |
-| 下一步 | Step 4.1 — 定义 Provider 对比输入、运行记录与公平比较规则 |
+| 当前 Step | Step 4.1 完成 |
+| 下一步 | Step 4.2 — 实现不绑定厂商的 Provider 对比评测执行器 |
 | 计划文件 | work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md |
 | 开发基线 | v0.4.0 ContextBundle、append-only Event、Feature/Profile 重建、Subject export/purge 和通用 evaluation |
 | 工作区状态 | 本计划初始化时 `git status --short --branch --untracked-files=all` 为干净 |
@@ -58,7 +58,7 @@
 
 ### Phase 4：Provider 对比与线上反馈评测
 
-- [ ] Step 4.1 定义 Provider 对比输入、运行记录与公平比较规则
+- [x] Step 4.1 定义 Provider 对比输入、运行记录与公平比较规则
 - [ ] Step 4.2 实现不绑定厂商的 Provider 对比评测执行器
 - [ ] Step 4.3 定义线上反馈评测窗口和聚合指标
 - [ ] Step 4.4 实现线上反馈指标查询与租户隔离
@@ -360,6 +360,21 @@
   - `uv run pytest -q tests/evaluation` → 28 passed, 1 skipped。
   - `-m "unit or contract"` → 1329 passed, 145 deselected。
   - `ruff format --check`/`ruff check src tests` 通过；`pyright src/personalization_core/evaluation` → 0 errors；`git diff --check` 通过。
-- Commit message/hash：`feat(evaluation): run offline replay evaluations` / 见下方记录。
+- Commit message/hash：`feat(evaluation): run offline replay evaluations` / 短 hash `c804b57`。
 - 遗留问题：无。CLI 未新增必需参数，向后兼容。
 - 下一步：Phase 4 Step 4.1 — 定义 Provider 对比输入、运行记录与公平比较规则。
+
+### Step 4.1 — 定义 Provider 对比输入、运行记录与公平比较规则（2026-09-23）
+
+- 实际操作：定义 provider-neutral 的对比记录与公平比较 spec；不发请求、不装 SDK、不指定厂商价格或排行榜。
+- 涉及文件及作用：
+  - `src/personalization_core/evaluation/models.py`：新增 `ProviderRunRecord`（case_id、input_contract_version、provider_name/version（仅描述符，不绑定实现类）、status 复用 `TraceStatus`(ok/error/skipped)、predicted 结构化标签去重、error_code 仅 error 且 error 必填、cost≥0 与 cost_unit 成对、ran_at；`extra=forbid`/strict 拒绝 raw_response 等正文字段）、`ProviderComparisonSpec`（dataset_version、contract_version、metric、case_ids 非空去重、target∈[0,1]，声明所有 Provider 必须共享的同一 case 集/metric/版本 = 公平比较规则）；导入 `TraceStatus`/`UtcDatetime`；`__all__` 加 2 名。
+  - `evaluation/__init__.py`：导出两个新模型。
+  - 新增 `tests/unit/evaluation/test_v050_provider_comparison_models.py`：多 provider 同 case、error↔error_code 一致、skipped、cost/unit 成对、predicted 去重、raw_response 拒绝、cost 严格数值、spec case_ids 唯一非空。
+- 验证命令与结果：
+  - `uv run pytest -q tests/unit/evaluation/test_v050_provider_comparison_models.py` → 9 passed；`tests/evaluation tests/unit/evaluation` 回归通过。
+  - `-m "unit or contract"` → 1338 passed, 145 deselected。
+  - `ruff format --check`/`ruff check src tests` 通过；`pyright`（evaluation + 新测试）→ 0 errors；`git diff --check` 通过。
+- Commit message/hash：`feat(evaluation): define provider comparison records` / 见下方记录。
+- 遗留问题：无。执行器在 Step 4.2。
+- 下一步：Step 4.2 — 实现不绑定厂商的 Provider 对比评测执行器。

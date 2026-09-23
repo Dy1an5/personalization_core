@@ -53,6 +53,8 @@ from .models import (
     MetricResult,
     PreferenceInferenceCase,
     PreferenceLabel,
+    ProviderComparisonSpec,
+    ProviderRunRecord,
     RelevanceLabel,
 )
 from .runner import (
@@ -77,6 +79,8 @@ __all__ = [
     "MetricResult",
     "PreferenceInferenceCase",
     "PreferenceLabel",
+    "ProviderComparisonSpec",
+    "ProviderRunRecord",
     "RelevanceLabel",
     "candidate_gate_accuracy",
     "brier_score",

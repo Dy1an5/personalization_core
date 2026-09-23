@@ -9,8 +9,8 @@ from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from personalization_core.domain.base import StrictFrozenDomainModel
 from personalization_core.domain.context import ContextTruncationReason
-from personalization_core.domain.enums import ResolutionType
-from personalization_core.domain.types import NonEmptyString
+from personalization_core.domain.enums import ResolutionType, TraceStatus
+from personalization_core.domain.types import NonEmptyString, UtcDatetime
 
 _DIGEST_RE = re.compile(r"^[0-9a-f]{64}$")
 
@@ -369,6 +369,58 @@ class ContextQualityCase(_EvaluationModel):
         return self
 
 
+class ProviderRunRecord(_EvaluationModel):
+    """One provider's structured result for one shared dataset case.
+
+    ``provider_name``/``provider_version`` are descriptors only and bind no SDK or
+    implementation class. ``predicted`` holds structured labels/coordinates — never
+    a prompt, raw response, or candidate body. ``cost`` is optional and must state
+    its unit; it is not comparable across providers unless units match.
+    """
+
+    case_id: NonEmptyString
+    input_contract_version: NonEmptyString
+    provider_name: NonEmptyString
+    provider_version: NonEmptyString
+    status: TraceStatus
+    predicted: list[NonEmptyString] = Field(default_factory=list)
+    error_code: NonEmptyString | None = None
+    cost: float | None = Field(default=None, ge=0.0, allow_inf_nan=False)
+    cost_unit: NonEmptyString | None = None
+    ran_at: UtcDatetime
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def parse_status(cls, value: object) -> TraceStatus:
+        return TraceStatus(value)
+
+    @model_validator(mode="after")
+    def validate_case(self) -> Self:
+        _require_unique(self.predicted, "predicted")
+        if self.error_code is not None and self.status is not TraceStatus.ERROR:
+            raise ValueError("error_code is only allowed when status is error")
+        if self.status is TraceStatus.ERROR and self.error_code is None:
+            raise ValueError("error status requires an error_code")
+        if (self.cost is None) != (self.cost_unit is None):
+            raise ValueError("cost and cost_unit must be provided together")
+        return self
+
+
+class ProviderComparisonSpec(_EvaluationModel):
+    """Fair-comparison contract: identical cases, dataset, metric and target."""
+
+    dataset_version: NonEmptyString
+    contract_version: NonEmptyString
+    metric: NonEmptyString
+    case_ids: list[NonEmptyString] = Field(min_length=1)
+    target: float = Field(ge=0.0, le=1.0, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def validate_case(self) -> Self:
+        _require_unique(self.case_ids, "case_ids")
+        return self
+
+
 class EvaluationDataset(_EvaluationModel):
     dataset_name: NonEmptyString = "evaluation"
     dataset_version: NonEmptyString = "legacy-1"
@@ -561,7 +613,9 @@ __all__ = [
     "PreferenceLabel",
     "ProfileCase",
     "ProfilePreference",
+    "ProviderComparisonSpec",
     "ProviderFailureCase",
+    "ProviderRunRecord",
     "RelevanceLabel",
     "RetrievalCase",
     "TenantIsolationCase",
