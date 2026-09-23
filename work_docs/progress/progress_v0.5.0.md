@@ -546,6 +546,6 @@
   - **OpenAPI / public API / 文档 / progress 与代码一致**：`test_openapi_compatibility`（baseline 无破坏性删除 + `docs/openapi-0.4.0.json` 快照与当前 app 一致）、`test_public_api_freeze`、`test_v050_public_api` 全通过；`PUBLIC_API_VERSION` 仍 `0.4.0`；Step 6.1 文档描述与实现一致（trace_id 由调用方拥有等）。
   - **本地完整测试树前提**：`tests/` 被 `.gitignore` 忽略，Step 5.3/5.4/5.5 的新契约/E2E/隐私文件按既有约定以 `git add -f` 单独入库，`docs/*/openapi.json` 快照为已跟踪文件；“全量通过”仅在含完整未跟踪测试树的本地工作区有效，非干净检出可复现——已在记录中标注。`git status`/`git diff` 除本文档外无本任务遗留。
 - 验收标准逐条：28/28 完成 ✓；全量无失败/timeout、skip 有因 ✓；lint/format/pyright/build/smoke 通过 ✓；migration 与 Event-only 一致、无意外依赖 ✓；OpenAPI/public API/文档/progress 与代码一致 ✓；测试树前提已声明、工作区无遗留 ✓。
-- Commit message/hash：`chore(release): verify v0.5 feedback readiness` / 见下方记录。
+- Commit message/hash：`chore(release): verify v0.5 feedback readiness` / 短 hash `161f3f5`。
 - 遗留问题：无（发布动作留给用户决定）。
 - 下一步：等待用户决定版本号 / CHANGELOG / tag / push / 发布；不自动执行。
