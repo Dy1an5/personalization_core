@@ -57,6 +57,11 @@ EXPECTED_PUBLIC_API: Final = frozenset(
         "FeatureConfidence",
         "FeatureObservationDraft",
         "FeatureStateStatus",
+        # feedback (v0.5)
+        "FeedbackAssertion",
+        "FeedbackChange",
+        "FeedbackEventPayload",
+        "FeedbackKind",
         # enums
         "MemoryAuthority",
         "MemoryConflictType",

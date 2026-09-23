@@ -24,6 +24,8 @@ from personalization_core import domain
 from personalization_core.domain.base import DomainModel, FrozenDomainModel
 from personalization_core.domain.context import ContextSource
 from personalization_core.domain.enums import (
+    FeedbackAssertion,
+    FeedbackKind,
     MemoryAuthority,
     MemoryConflictType,
     MemoryKind,
@@ -36,6 +38,10 @@ from personalization_core.domain.enums import (
 from personalization_core.domain.features import (
     FeatureConfidence,
     FeatureObservationDraft,
+)
+from personalization_core.domain.feedback import (
+    FeedbackChange,
+    FeedbackEventPayload,
 )
 from personalization_core.domain.identifiers import (
     EntityRef,
@@ -333,6 +339,19 @@ VALUE_PAYLOADS: Final[dict[type[BaseModel], dict[str, object]]] = {
         "pipeline_version": "0.3.0",
         "feature_state_key": '["topic","python"]',
         "evidence_refs": ["evidence:00000000-0000-0000-0000-000000000001"],
+    },
+    FeedbackChange: {
+        "slot_dimension": "topic",
+        "slot_value_key": "python",
+        "assertion": FeedbackAssertion.AFFIRM,
+        "value": "advanced",
+        "polarity": Polarity.POSITIVE,
+    },
+    FeedbackEventPayload: {
+        "feedback_kind": FeedbackKind.REJECTED,
+        "source": "app-ui",
+        "idempotency_key": "fb-1",
+        "occurred_at": NOW,
     },
 }
 VALUE_PAYLOAD_PARAMS: Final = [

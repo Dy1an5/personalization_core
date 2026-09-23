@@ -8,10 +8,10 @@
 | --- | --- |
 | 当前版本 | v0.5.0 |
 | 主题 | 反馈、评估与可观测闭环 |
-| 计划进度 | 2/28 Step |
+| 计划进度 | 3/28 Step |
 | 当前 Phase | Phase 1：反馈事实与可观测追踪 |
-| 当前 Step | Step 0.1、0.2 完成（Phase 0 完成） |
-| 下一步 | Step 1.1 — 定义反馈 Event 结构和分类 |
+| 当前 Step | Step 1.1 完成 |
+| 下一步 | Step 1.2 — 接入反馈 Event 写入与作用域校验 |
 | 计划文件 | work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md |
 | 开发基线 | v0.4.0 ContextBundle、append-only Event、Feature/Profile 重建、Subject export/purge 和通用 evaluation |
 | 工作区状态 | 本计划初始化时 `git status --short --branch --untracked-files=all` 为干净 |
@@ -34,7 +34,7 @@
 
 ### Phase 1：反馈事实与可观测追踪
 
-- [ ] Step 1.1 定义反馈 Event 结构和分类
+- [x] Step 1.1 定义反馈 Event 结构和分类
 - [ ] Step 1.2 接入反馈 Event 写入与作用域校验
 - [ ] Step 1.3 定义 Context 使用与 Provider 执行摘要契约
 - [ ] Step 1.4 将调用追踪记录为追加式 Event
@@ -113,6 +113,25 @@
   - Markdown 链接/表格校验：无失效相对链接；4 处表格内反引号枚举已转义为 `\|`，复检“表格内未转义竖线”=0。
   - `git diff --check` → 通过（clean）。
   - 只读，无运行时代码改动，故无需重跑测试套件。
-- Commit message/hash：`docs(feedback): freeze v0.5 event contracts` / 见下方记录。
+- Commit message/hash：`docs(feedback): freeze v0.5 event contracts` / `c886b643e28770456df6ee8cf007055480416b39`。
 - 遗留问题：无未决契约项；§8 基线限制已在对应小节给出冻结处理（EventFilter 读取用 occurred_at、无历史 FeatureState 精确重放列为“不可精确重放”、Context 单 policy 版本返回不可重放原因）。无需新增表/migration。
 - 下一步：Step 1.1 — 定义反馈 Event 结构和分类（新增 `domain/feedback.py` + `tests/unit/domain/test_feedback.py`）。
+
+### Step 1.1 — 定义反馈 Event 结构和分类（2026-09-23）
+
+- 实际操作：实现严格、隐私受限的反馈 domain DTO，把 `FeedbackKind` 与结构化纠正表达为可转成 `EventCreate` 的 append-only 输入；不写数据库、不加 HTTP/SDK、不投影成 Memory/Profile。
+- 涉及文件及作用：
+  - `src/personalization_core/domain/enums.py`：新增 `FeedbackKind`（shown/accepted/rejected/skipped/modified/corrected）与 `FeedbackAssertion`（set/clear/affirm/negate）枚举。
+  - 新增 `src/personalization_core/domain/feedback.py`：`FeedbackChange`（结构化纠正，value 有界、polarity 禁 neutral）、`FeedbackEventPayload`（`schema_version` Literal、trace_id UUID 规范化、target 成对、change 仅限 modified/corrected、metadata ≤16 键/值长度/有限 JSON、properties ≤8KiB）与 `to_event_create()`/`to_properties()`/`derive_idempotency_key()`（键排除 metadata，幂等重试去重）。常量 `FEEDBACK_EVENT_TYPE`/`FEEDBACK_SCHEMA_VERSION`。
+  - `src/personalization_core/domain/__init__.py`：导出 4 个新公共名，`__all__` 保持字母序唯一。
+  - `tests/unit/domain/test_public_api.py`：冻结快照加入 4 名。
+  - `tests/unit/domain/test_strict_models.py`：把两个新模型登记进 `VALUE_PAYLOADS`（extra=forbid、额外字段与非法字段回归）。
+  - 新增 `tests/unit/domain/test_feedback.py`：枚举全类型、纠正 payload、to_event_create 包络、派生键稳定/区分、trace_id/target/polarity/schema_version/额外字段/空必填/naive 时间/非有限数/大小边界等。
+- 验证命令与结果：
+  - `uv run pytest -q tests/unit/domain` → 通过（含新 30 例与 strict/public-api 回归）。
+  - `uv run pytest -q -m unit` → 1033 passed, 309 deselected。
+  - `uv run ruff format --check src tests` → 270 files already formatted；`uv run ruff check src tests` → All checks passed；`uv run pyright src/personalization_core` → 0 errors。
+  - `git diff --check` → 通过。
+- Commit message/hash：`feat(feedback): define feedback event contracts` / 见下方记录。
+- 遗留问题：无。properties 8KiB 校验为纵深防御（各字段上限已把合法总量约束到 ~4KiB，最大合法 payload 测试确认 ≤8192）。
+- 下一步：Step 1.2 — 接入反馈 Event 写入与作用域校验（新增 `application/feedback_service.py` + unit/contract 测试）。

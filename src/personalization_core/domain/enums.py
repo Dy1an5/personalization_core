@@ -8,6 +8,22 @@ class Polarity(StrEnum):
     UNKNOWN = "unknown"
 
 
+class FeedbackKind(StrEnum):
+    SHOWN = "shown"
+    ACCEPTED = "accepted"
+    REJECTED = "rejected"
+    SKIPPED = "skipped"
+    MODIFIED = "modified"
+    CORRECTED = "corrected"
+
+
+class FeedbackAssertion(StrEnum):
+    SET = "set"
+    CLEAR = "clear"
+    AFFIRM = "affirm"
+    NEGATE = "negate"
+
+
 class FeatureStateStatus(StrEnum):
     CANDIDATE = "candidate"
     ESTABLISHED = "established"

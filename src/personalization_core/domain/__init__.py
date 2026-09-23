@@ -31,6 +31,8 @@ from .context import (
 )
 from .enums import (
     FeatureStateStatus,
+    FeedbackAssertion,
+    FeedbackKind,
     MemoryAuthority,
     MemoryConflictType,
     MemoryKind,
@@ -61,6 +63,7 @@ from .errors import (
     TenantScopeViolationError,
 )
 from .features import FeatureConfidence, FeatureObservationDraft
+from .feedback import FeedbackChange, FeedbackEventPayload
 from .identifiers import EntityRef, Namespace, SubjectId, SubjectRef, TenantId
 from .memory import (
     MemoryCandidate,
@@ -111,6 +114,10 @@ __all__ = [
     "FeatureConfidence",
     "FeatureObservationDraft",
     "FeatureStateStatus",
+    "FeedbackAssertion",
+    "FeedbackChange",
+    "FeedbackEventPayload",
+    "FeedbackKind",
     "FrozenDomainModel",
     "IdempotencyConflictError",
     "InvalidArgumentError",
