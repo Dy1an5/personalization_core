@@ -8,10 +8,10 @@
 | --- | --- |
 | 当前版本 | v0.5.0 |
 | 主题 | 反馈、评估与可观测闭环 |
-| 计划进度 | 14/28 Step |
+| 计划进度 | 15/28 Step |
 | 当前 Phase | Phase 3：通用离线评测和指标 |
-| 当前 Step | Step 3.2 完成 |
-| 下一步 | Step 3.3 — 实现置信度校准指标及分桶报告 |
+| 当前 Step | Step 3.3 完成 |
+| 下一步 | Step 3.4 — 实现 Context 相关性、约束、冲突和 token 效率指标 |
 | 计划文件 | work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md |
 | 开发基线 | v0.4.0 ContextBundle、append-only Event、Feature/Profile 重建、Subject export/purge 和通用 evaluation |
 | 工作区状态 | 本计划初始化时 `git status --short --branch --untracked-files=all` 为干净 |
@@ -52,7 +52,7 @@
 
 - [x] Step 3.1 定义领域无关评测 case 与数据集元数据
 - [x] Step 3.2 实现 Feature 提取、偏好准确率和证据覆盖率指标
-- [ ] Step 3.3 实现置信度校准指标及分桶报告
+- [x] Step 3.3 实现置信度校准指标及分桶报告
 - [ ] Step 3.4 实现 Context 相关性、约束、冲突和 token 效率指标
 - [ ] Step 3.5 接入离线回放评测运行器、报告与 CLI
 
@@ -310,6 +310,23 @@
   - `uv run pytest -q tests/unit/evaluation/test_v050_accuracy_metrics.py tests/evaluation` → 33 passed, 1 skipped；`tests/unit/evaluation/test_v050_accuracy_metrics.py` → 11 passed。
   - `-m "unit or contract"` → 1312 passed, 145 deselected。
   - `ruff format --check`/`ruff check src tests` 通过；`pyright src/personalization_core/evaluation tests/.../test_v050_accuracy_metrics.py` → 0 errors；`git diff --check` 通过。
-- Commit message/hash：`feat(evaluation): measure inference and evidence accuracy` / 见下方记录。
+- Commit message/hash：`feat(evaluation): measure inference and evidence accuracy` / 短 hash `36eb916`。
 - 遗留问题：无。runner 分支在 Step 3.5 接入。
 - 下一步：Step 3.3 — 实现置信度校准指标及分桶报告。
+
+### Step 3.3 — 实现置信度校准指标及分桶报告（2026-09-23）
+
+- 实际操作：为概率型 confidence∈[0,1] 与二元 `correct` 标签实现固定边界分桶校准与校准分数；`target` 由调用方提供（默认仅使指标可计算，非普适阈值），校准 bins 为纯描述、不参与 pass/fail 策略。
+- 涉及文件及作用：
+  - `src/personalization_core/evaluation/models.py`：（3.1 已加 `CalibrationLabelCase`）本步无新增字段。
+  - `src/personalization_core/evaluation/metrics.py`：`calibration_bins(cases)`（固定 5 桶 [0,1]，边界 0/1 归桶，仅非空桶，sample_count/mean_confidence/empirical_accuracy）、`expected_calibration_error(cases,target=0.10)`（桶加权 |mean_conf−acc| 之和/总数，lower_is_better，空→raise）、`brier_score(cases,target=0.10)`（mean (conf−(1|0))²，lower_is_better，空→raise）。
+  - `src/personalization_core/evaluation/runner.py`：`run_evaluation` 新增 `calibration_labels` 分支（ECE+Brier 指标）、把 `calibration_labels` 计入 sample_count、`calibration = _calibration(inference_baseline) + calibration_bins(calibration_labels)`；空集合向后兼容（既有 dataset 报告不变）。
+  - `evaluation/__init__.py`：导出 `brier_score`/`calibration_bins`/`expected_calibration_error`。
+  - 新增 `tests/unit/evaluation/test_v050_calibration.py`：桶互斥且并集覆盖全样本/边界 0/1、完美校准 ECE=0、过度自信 ECE=1 且 fail、空 unavailable、单样本一桶、calibration-only dataset 报告 render_json 确定且 sample_count/metric 名正确。
+- 验证命令与结果：
+  - `uv run pytest -q tests/unit/evaluation/test_v050_calibration.py tests/evaluation` → 28 passed, 1 skipped。
+  - `-m "unit or contract"` → 1318 passed, 145 deselected。
+  - `ruff format --check`/`ruff check src tests` 通过；`pyright`（evaluation + 校准测试）→ 0 errors；`git diff --check` 通过。
+- Commit message/hash：`feat(evaluation): report confidence calibration` / 见下方记录。
+- 遗留问题：无。report.py 未改（既有 Markdown 表已通用渲染 `report.calibration`）。
+- 下一步：Step 3.4 — 实现 Context 相关性、约束、冲突和 token 效率指标。

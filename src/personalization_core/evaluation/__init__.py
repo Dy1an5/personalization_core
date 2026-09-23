@@ -2,6 +2,8 @@
 
 from .metrics import (
     CONTEXT_METRICS,
+    brier_score,
+    calibration_bins,
     candidate_gate_accuracy,
     conflict_retention_rate,
     context_baseline_metrics,
@@ -16,6 +18,7 @@ from .metrics import (
     context_replay_digest,
     context_scope_leakage_rate,
     evidence_coverage,
+    expected_calibration_error,
     explicit_precedence_accuracy,
     feature_extraction_f1,
     feature_extraction_precision,
@@ -72,6 +75,9 @@ __all__ = [
     "PreferenceLabel",
     "RelevanceLabel",
     "candidate_gate_accuracy",
+    "brier_score",
+    "calibration_bins",
+    "expected_calibration_error",
     "context_baseline_metrics",
     "context_budget_compliance",
     "context_conflict_retention",

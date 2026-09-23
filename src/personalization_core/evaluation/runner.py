@@ -7,11 +7,14 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from .metrics import (
+    brier_score,
+    calibration_bins,
     candidate_gate_accuracy,
     conflict_retention_rate,
     context_baseline_metrics,
     context_constraint_retention,
     evidence_coverage,
+    expected_calibration_error,
     explicit_precedence_accuracy,
     memory_extraction_precision,
     memory_extraction_recall,
@@ -103,6 +106,13 @@ def run_evaluation(
         metrics.append(provider_failure_mapping_accuracy(dataset.provider_failures))
     if dataset.context_baseline:
         metrics.extend(context_baseline_metrics(dataset.context_baseline))
+    if dataset.calibration_labels:
+        metrics.extend(
+            [
+                expected_calibration_error(dataset.calibration_labels),
+                brier_score(dataset.calibration_labels),
+            ]
+        )
 
     sample_count = sum(
         len(collection)
@@ -116,6 +126,7 @@ def run_evaluation(
             dataset.tenant_isolation,
             dataset.provider_failures,
             dataset.context_baseline,
+            dataset.calibration_labels,
         )
     )
     return EvaluationReport(
@@ -132,7 +143,10 @@ def run_evaluation(
         external_scenarios=dataset.external_scenarios,
         sample_count=sample_count,
         metrics=metrics,
-        calibration=_calibration(dataset.inference_baseline),
+        calibration=(
+            _calibration(dataset.inference_baseline)
+            + calibration_bins(dataset.calibration_labels)
+        ),
     )
 
 

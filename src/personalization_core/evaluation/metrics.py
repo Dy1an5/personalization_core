@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 
 from .models import (
+    CalibrationBin,
+    CalibrationLabelCase,
     ConflictCase,
     ConstraintRetentionCase,
     ContextBaselineCase,
@@ -626,5 +628,90 @@ def required_evidence_coverage(
         denominator,
         target,
         definition="expected evidence references covered, over all expected references",
+        sample_count=len(cases),
+    )
+
+
+_CALIBRATION_BOUNDARIES: tuple[tuple[float, float], ...] = (
+    (0.0, 0.2),
+    (0.2, 0.4),
+    (0.4, 0.6),
+    (0.6, 0.8),
+    (0.8, 1.0),
+)
+
+
+def calibration_bins(
+    cases: Sequence[CalibrationLabelCase],
+) -> list[CalibrationBin]:
+    """Descriptive fixed-width confidence bins; they never set a policy threshold."""
+
+    result: list[CalibrationBin] = []
+    for lower, upper in _CALIBRATION_BOUNDARIES:
+        selected = [
+            case
+            for case in cases
+            if lower <= case.confidence < upper
+            or (upper == 1.0 and case.confidence == 1.0)
+        ]
+        if not selected:
+            continue
+        result.append(
+            CalibrationBin(
+                lower_bound=lower,
+                upper_bound=upper,
+                sample_count=len(selected),
+                mean_confidence=round(
+                    sum(case.confidence for case in selected) / len(selected), 12
+                ),
+                empirical_accuracy=round(
+                    sum(int(case.correct) for case in selected) / len(selected), 12
+                ),
+            )
+        )
+    return result
+
+
+def expected_calibration_error(
+    cases: Sequence[CalibrationLabelCase], target: float = 0.10
+) -> MetricResult:
+    """Weighted mean |mean confidence - accuracy| across bins (lower is better)."""
+
+    bins = calibration_bins(cases)
+    total = sum(bin.sample_count for bin in bins)
+    if total <= 0:
+        raise ValueError("expected_calibration_error requires at least one sample")
+    numerator = sum(
+        bin.sample_count * abs(bin.mean_confidence - bin.empirical_accuracy)
+        for bin in bins
+    )
+    return _result(
+        "expected_calibration_error",
+        numerator,
+        total,
+        target,
+        lower_is_better=True,
+        definition="bin-weighted mean absolute gap between confidence and accuracy",
+        sample_count=len(cases),
+    )
+
+
+def brier_score(
+    cases: Sequence[CalibrationLabelCase], target: float = 0.10
+) -> MetricResult:
+    """Mean squared error between confidence and the binary correct label."""
+
+    if not cases:
+        raise ValueError("brier_score requires at least one sample")
+    numerator = sum(
+        (case.confidence - (1.0 if case.correct else 0.0)) ** 2 for case in cases
+    )
+    return _result(
+        "brier_score",
+        numerator,
+        len(cases),
+        target,
+        lower_is_better=True,
+        definition="mean squared difference between confidence and correct(0/1)",
         sample_count=len(cases),
     )
