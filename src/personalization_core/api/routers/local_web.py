@@ -8,8 +8,8 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
-from personalization_core.application.dto import EventIngestionInput
-from personalization_core.domain.enums import Polarity
+from personalization_core.application.dto import EventIngestionInput, MemoryCreateInput
+from personalization_core.domain.enums import MemoryKind, MemoryScope, Polarity
 from personalization_core.domain.errors import SubjectDeletedError, SubjectNotFoundError
 from personalization_core.domain.events import EventCreate
 from personalization_core.domain.identifiers import (
@@ -74,6 +74,44 @@ class LocalEventRequest(BaseModel):
         return subject, EventIngestionInput(event=event)
 
 
+class LocalMemoryRequest(BaseModel):
+    """Browser-facing manual Memory input for the current Subject scope."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tenant_id: LocalText = "local"
+    namespace: LocalText = "default"
+    subject_id: LocalText
+    key: LocalText
+    kind: MemoryKind = MemoryKind.PREFERENCE
+    content: LocalText
+    polarity: Polarity = Polarity.UNKNOWN
+    scope: MemoryScope = MemoryScope.GLOBAL
+    scope_value: LocalText | None = None
+    confidence: float = Field(default=1.0, ge=0.0, le=1.0)
+    actor: LocalText = "user"
+    reason: LocalText = "manual web memory"
+
+    def to_domain(self) -> tuple[SubjectRef, MemoryCreateInput]:
+        subject = SubjectRef(
+            tenant_id=TenantId(self.tenant_id),
+            namespace=Namespace(self.namespace),
+            subject_id=SubjectId(self.subject_id),
+        )
+        memory = MemoryCreateInput(
+            key=self.key,
+            kind=self.kind,
+            content=self.content,
+            polarity=self.polarity,
+            scope=self.scope,
+            scope_value=self.scope_value,
+            confidence=self.confidence,
+            actor=self.actor,
+            reason=self.reason,
+        )
+        return subject, memory
+
+
 def _model_json(value: Any) -> Any:
     return jsonable_encoder(value, exclude_none=True)
 
@@ -97,6 +135,20 @@ async def local_ingest(request: Request, body: LocalEventRequest) -> JSONRespons
         ) from exc
     result = await get_runtime(request).engine.event_service.ingest_event(
         subject, event_input
+    )
+    return JSONResponse({"data": _model_json(result)})
+
+
+@router.post("/ui/memory", include_in_schema=False)
+async def local_memory(request: Request, body: LocalMemoryRequest) -> JSONResponse:
+    try:
+        subject, memory = body.to_domain()
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=422, detail="scope or memory fields are invalid"
+        ) from exc
+    result = await get_runtime(request).engine.memory_service.add_memory(
+        subject, memory
     )
     return JSONResponse({"data": _model_json(result)})
 
@@ -170,13 +222,24 @@ LOCAL_WEB_HTML = """<!doctype html>
       <form id="event-form">
         <div class="two"><div><label>Tenant ID</label><input name="tenant_id" value="local" required></div><div><label>Namespace</label><input name="namespace" value="default" required></div></div>
         <label>Subject ID</label><input name="subject_id" placeholder="user-001" required>
-        <div class="two"><div><label>Event type</label><input name="event_type" placeholder="article.viewed" required></div><div><label>Source</label><input name="source" value="manual-web" required></div></div>
-        <div class="two"><div><label>Idempotency key</label><input name="idempotency_key" placeholder="view-001" required></div><div><label>Schema version</label><input name="schema_version" value="1" required></div></div>
+        <div class="two"><div><label>Event type</label><input name="event_type" value="article.viewed" required></div><div><label>Source</label><input name="source" value="manual-web" required></div></div>
+        <div class="two"><div><label>Idempotency key</label><input name="idempotency_key" required></div><div><label>Schema version</label><input name="schema_version" value="1" required></div></div>
         <div class="two"><div><label>Occurred at</label><input name="occurred_at" type="datetime-local"></div><div><label>Value (optional)</label><input name="value" type="number" step="any"></div></div>
         <label>Polarity</label><select name="polarity"><option value="unknown">unknown</option><option value="positive">positive</option><option value="neutral">neutral</option><option value="negative">negative</option></select>
         <label>Properties (JSON)</label><textarea name="properties">{"topic":"demo"}</textarea>
         <button type="submit">写入 Core</button>
         <div id="form-status" class="status"></div>
+      </form>
+      <hr>
+      <h2>写入 Memory</h2>
+      <p class="muted">使用上方相同的 tenant / namespace / subject。</p>
+      <form id="memory-form">
+        <div class="two"><div><label>Key</label><input name="key" placeholder="favorite.topic" required></div><div><label>Kind</label><select name="kind"><option value="preference">preference</option><option value="constraint">constraint</option><option value="goal">goal</option><option value="fact">fact</option><option value="instruction">instruction</option></select></div></div>
+        <label>Content</label><input name="content" placeholder="喜欢 Python 相关内容" required>
+        <div class="two"><div><label>Polarity</label><select name="polarity"><option value="unknown">unknown</option><option value="positive">positive</option><option value="neutral">neutral</option><option value="negative">negative</option></select></div><div><label>Confidence</label><input name="confidence" type="number" min="0" max="1" step="0.01" value="1"></div></div>
+        <div class="two"><div><label>Scope</label><select name="scope"><option value="global">global</option><option value="use_case">use_case</option><option value="topic">topic</option><option value="entity">entity</option></select></div><div><label>Scope value (optional)</label><input name="scope_value"></div></div>
+        <button type="submit">写入 Memory</button>
+        <div id="memory-status" class="status"></div>
       </form>
     </section>
     <section>
@@ -190,12 +253,18 @@ LOCAL_WEB_HTML = """<!doctype html>
   <script>
     const form = document.querySelector('#event-form');
     const status = document.querySelector('#form-status');
+    const memoryForm = document.querySelector('#memory-form');
+    const memoryStatus = document.querySelector('#memory-status');
     const dataStatus = document.querySelector('#data-status');
     const dataEl = document.querySelector('#data');
     const esc = value => String(value ?? '').replace(/[&<>'"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[ch]));
     const readScope = () => Object.fromEntries(['tenant_id','namespace','subject_id'].map(k => [k, form.elements[k].value.trim()]));
     const json = value => esc(JSON.stringify(value ?? {}, null, 2));
     const table = (title, columns, rows) => `<h3>${title} (${rows.length})</h3>${rows.length ? `<div class="table-wrap"><table><thead><tr>${columns.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${columns.map(c => `<td>${c[1](row)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<div class="empty">暂无数据</div>'}`;
+    const localDateTimeValue = () => { const now = new Date(); const pad = value => String(value).padStart(2, '0'); return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`; };
+    const newIdempotencyKey = () => `manual-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const setAutoDefaults = () => { form.elements.occurred_at.value = localDateTimeValue(); form.elements.idempotency_key.value = newIdempotencyKey(); };
+    setAutoDefaults();
     const render = value => {
       dataEl.innerHTML = table('Events', [['时间', r => esc(r.occurred_at)], ['类型', r => esc(r.event_type)], ['来源', r => esc(r.source)], ['属性', r => `<code>${json(r.properties)}</code>`]], value.events)
         + table('Memories', [['Key', r => esc(r.key)], ['Kind', r => esc(r.kind)], ['Content', r => esc(r.content)], ['Confidence', r => esc(r.confidence)]], value.memories)
@@ -217,8 +286,16 @@ LOCAL_WEB_HTML = """<!doctype html>
       const payload = {...readScope(), event_type: raw.event_type.trim(), source: raw.source.trim(), idempotency_key: raw.idempotency_key.trim(), schema_version: raw.schema_version.trim(), polarity: raw.polarity, properties};
       if (raw.value !== '') payload.value = Number(raw.value);
       if (raw.occurred_at) payload.occurred_at = new Date(raw.occurred_at).toISOString();
-      try { const response = await fetch('/ui/ingest', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)}); const body = await response.json(); if (!response.ok) throw new Error(body.detail || body.error?.message || '写入失败'); status.textContent = `写入成功：${body.data.status} · ${body.data.event.id}`; status.className = 'status ok'; await refresh(); }
+      try { const response = await fetch('/ui/ingest', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)}); const body = await response.json(); if (!response.ok) throw new Error(body.detail || body.error?.message || '写入失败'); status.textContent = `写入成功：${body.data.status} · ${body.data.event.id}`; status.className = 'status ok'; setAutoDefaults(); await refresh(); }
       catch (error) { status.textContent = error.message; status.className = 'status error'; }
+    });
+    memoryForm.addEventListener('submit', async event => {
+      event.preventDefault(); memoryStatus.textContent = '写入中…'; memoryStatus.className = 'status';
+      const raw = Object.fromEntries(new FormData(memoryForm));
+      const payload = {...readScope(), key: raw.key.trim(), kind: raw.kind, content: raw.content.trim(), polarity: raw.polarity, scope: raw.scope, confidence: Number(raw.confidence)};
+      if (raw.scope_value.trim()) payload.scope_value = raw.scope_value.trim();
+      try { const response = await fetch('/ui/memory', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)}); const body = await response.json(); if (!response.ok) throw new Error(body.detail || body.error?.message || '写入 Memory 失败'); memoryStatus.textContent = `写入成功：${body.data.key}`; memoryStatus.className = 'status ok'; memoryForm.reset(); await refresh(); }
+      catch (error) { memoryStatus.textContent = error.message; memoryStatus.className = 'status error'; }
     });
     document.querySelector('#refresh').addEventListener('click', refresh);
   </script>

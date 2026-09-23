@@ -49,6 +49,19 @@ async def _test_local_web_ingests_and_reads_subject_data() -> None:
                 "schema_version": "1",
             },
         )
+        memory = await client.post(
+            "/ui/memory",
+            json={
+                "tenant_id": "local",
+                "namespace": "default",
+                "subject_id": "user-1",
+                "key": "favorite.topic",
+                "kind": "preference",
+                "content": "喜欢 Python 相关内容",
+                "polarity": "positive",
+                "confidence": 1.0,
+            },
+        )
         data = await client.get(
             "/ui/data",
             params={
@@ -61,8 +74,13 @@ async def _test_local_web_ingests_and_reads_subject_data() -> None:
 
     assert home.status_code == 200
     assert "写入 Event" in home.text
+    assert "写入 Memory" in home.text
+    assert "setAutoDefaults" in home.text
     assert created.status_code == 200
     assert created.json()["data"]["status"] == "created"
+    assert memory.status_code == 200
+    assert memory.json()["data"]["key"] == "favorite.topic"
     assert data.status_code == 200
     assert data.json()["data"]["events"][0]["event_type"] == "article.viewed"
     assert data.json()["data"]["events"][0]["properties"] == {"topic": "python"}
+    assert data.json()["data"]["memories"][0]["key"] == "favorite.topic"

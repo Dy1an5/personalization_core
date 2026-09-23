@@ -20,9 +20,11 @@ PERSONALIZATION_DB=/tmp/demo.sqlite LOCAL_WEB_PORT=8010 \
 
 The page writes `Event` facts with a tenant, namespace, subject, event type,
 source, idempotency key, timestamp, polarity, value, schema version and JSON
-properties. It then shows Events, Memories, Feature States and the latest
-Profile for the same subject scope. The local worker is enabled so feature jobs
-created by ingestion can be processed automatically.
+properties. The timestamp and idempotency key are generated and displayed in
+the form automatically. A separate Memory form accepts a key, kind, content,
+polarity, scope and confidence. The page then shows Events, Memories, Feature
+States and the latest Profile for the same subject scope. The local worker is
+enabled so feature jobs created by ingestion can be processed automatically.
 
 This factory is intended for local development. It binds to `127.0.0.1` by
 default and should not be exposed publicly without adding an authentication
