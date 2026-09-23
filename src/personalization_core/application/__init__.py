@@ -51,6 +51,7 @@ from .memory_consolidation_service import MemoryConsolidationService
 from .memory_projection_service import MemoryProjectionService, RebuildMemoryService
 from .profile_service import ProfileService
 from .rebuild_service import FeatureRebuildService, RebuildService
+from .replay_service import ReplayService
 from .subject_service import SubjectService
 from .trace_service import TraceService
 
@@ -101,5 +102,6 @@ __all__ = [
     "ScopeSource",
     "SubjectScopeMapping",
     "SubjectService",
+    "ReplayService",
     "TraceService",
 ]

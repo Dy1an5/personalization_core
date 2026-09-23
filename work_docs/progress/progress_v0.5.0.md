@@ -8,10 +8,10 @@
 | --- | --- |
 | 当前版本 | v0.5.0 |
 | 主题 | 反馈、评估与可观测闭环 |
-| 计划进度 | 9/28 Step |
+| 计划进度 | 10/28 Step |
 | 当前 Phase | Phase 2：从事实重放派生结果 |
-| 当前 Step | Step 2.1 完成 |
-| 下一步 | Step 2.2 — 实现 Feature 与 Profile 确定性重放协调 |
+| 当前 Step | Step 2.2 完成 |
+| 下一步 | Step 2.3 — 实现 Context 重放和输出差异摘要 |
 | 计划文件 | work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md |
 | 开发基线 | v0.4.0 ContextBundle、append-only Event、Feature/Profile 重建、Subject export/purge 和通用 evaluation |
 | 工作区状态 | 本计划初始化时 `git status --short --branch --untracked-files=all` 为干净 |
@@ -44,7 +44,7 @@
 ### Phase 2：从事实重放派生结果
 
 - [x] Step 2.1 定义有版本的重放请求、范围和报告
-- [ ] Step 2.2 实现 Feature 与 Profile 确定性重放协调
+- [x] Step 2.2 实现 Feature 与 Profile 确定性重放协调
 - [ ] Step 2.3 实现 Context 重放和输出差异摘要
 - [ ] Step 2.4 验证重放隔离、幂等性和历史可解释性
 
@@ -231,6 +231,22 @@
   - `uv run pytest -q tests/unit/domain/test_replay.py tests/unit/domain/test_public_api.py tests/unit/domain/test_strict_models.py` → 140 passed。
   - `-m "unit or contract"` → 1283 passed, 137 deselected。
   - `ruff format --check`/`ruff check src tests` 通过；`pyright src/personalization_core/domain tests/unit/domain/test_replay.py` → 0 errors；`git diff --check` 通过。
-- Commit message/hash：`feat(replay): define versioned replay contracts` / 见下方记录。
+- Commit message/hash：`feat(replay): define versioned replay contracts` / `65d0f0dc8b86bbd3c5dad98aa15eab7363cd50c8`。
 - 遗留问题：无。dry_run 与 commit_projection 的实际副作用语义在 Step 2.2 用隔离 UoW 落实。
 - 下一步：Step 2.2 — 实现 Feature 与 Profile 确定性重放协调。
+
+### Step 2.2 — 实现 Feature 与 Profile 确定性重放协调（2026-09-23）
+
+- 实际操作：新增 `ReplayService`，在**隔离 store** 中重放 Feature/Profile：从 live 只读拉取 subject 窗口内原始 Event 及其引用 Entity，复制进一个全新的隔离 UoW，用**现有** `FeatureService.rebuild` + `ProfileService.refresh_profile`（同 pipeline + 固定 as_of）产出结果；live 派生状态全程不被写。`commit_projection` 模式为显式 opt-in，直接在 live UoW 上按既有 rebuild 写入语义执行。只跑本引擎注册的 pipeline，其它版本报告为不可重放而非混算。
+- 关键设计决策：`FeatureService.rebuild` 的 `projection_digest` 与 `profile_content_digest` 含易变证据 UUID，逐 store 变化，无法跨隔离库/多次运行稳定。故重放报告改用 **content-only 摘要**：`_feature_digest`（states 去掉 evidence_ids/id 后排序 canonical sha256）、`_profile_digest`（preferences 取 dimension/value_key/resolution/polarity/score、candidates 取 dimension/value_key/feature_state_key/pipeline，排序 sha256），保证「同输入 → 同摘要」且跨运行/跨隔离库确定，不泄露正文或易变 id。
+- 涉及文件及作用：
+  - 新增 `src/personalization_core/application/replay_service.py`：`replay(subject, request)`、`_read_window`（含 `_collect_entities`）、`_seed`（create subject + upsert entities(EntityCreate 含 schema_version/attributes/content_text) + re-ingest events）、`_run_projection`（dry_run 隔离 / commit 走 live）、`_input_digest`（事件内容摘要排序）、`_report`、`_feature_digest`/`_profile_digest`。dry-run 前后 live states 指纹逐字段一致。
+  - `application/__init__.py`：导出 `ReplayService`。
+  - 新增 `tests/unit/application/test_replay_service.py`：dry-run 隔离且 feature_count 匹配生产 rebuild、live 指纹不变；跨运行摘要确定；空窗口 0 states 仍可重放；未知 pipeline 版本 → replayable False + UNKNOWN_PIPELINE；仅读请求 subject 的事件（2 vs 5）；commit 模式写 live。
+- 验证命令与结果：
+  - `uv run pytest -q tests/unit/application/test_replay_service.py` → 6 passed。
+  - `-m "unit or contract"` → 1289 passed, 137 deselected。
+  - `ruff format --check`/`ruff check src tests` 通过；`pyright src/personalization_core/application` → 0 errors；`git diff --check` 通过。
+- Commit message/hash：`feat(replay): rebuild feature and profile in isolation` / 见下方记录。
+- 遗留问题：显式 Memory 的完整重放投影留待 Step 2.3/2.4 与 Context 一起验证（本步 profile 由事件派生的 FeatureState 构建）；多维度 `request.dimensions` 目前仅单维下推，多维将在需要时逐个 rebuild 合并。
+- 下一步：Step 2.3 — 实现 Context 重放和输出差异摘要。
