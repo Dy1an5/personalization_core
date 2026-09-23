@@ -576,3 +576,17 @@
 - Commit message/hash：`feat(web): add local SQLite browser UI` / `c75f1a7`。
 - 遗留问题：无；页面仅面向 localhost 本地开发，不应直接公网暴露；未新增 migration/依赖。
 - 下一步：等待用户决定版本号 / CHANGELOG / tag / push / 发布；不自动执行。
+
+## 计划外维护（MNT-0015）
+
+- 实际操作：让本地 Web 页面在加载时显示当前时间和自动生成的幂等键，并在 Event 成功后更新；
+  新增 Memory 手动录入表单和 `/ui/memory` 路由，按现有 Application Service 写入；原 v0.5.0
+  28/28 Step 状态未变。
+- 涉及文件及作用：`src/personalization_core/api/routers/local_web.py` 增加 Memory 输入 DTO、
+  路由、表单和默认值逻辑；`tests/contract/api/test_local_web.py` 增加 Memory 闭环断言；
+  `docs/local-web.md` 更新使用说明；`work_docs/` 记录维护结果。
+- 验证：`pytest -q tests/contract/api/test_local_web.py` → 1 passed；涉及文件 Ruff format/check、
+  Pyright 全部通过；页面 smoke 验证 Event/Memory 写入及 scope 查询。
+- Commit message/hash：`feat(web): add memory input and visible defaults` / `1824b8e`。
+- 遗留问题：无；页面仍仅面向 localhost 本地开发，无新增依赖/migration/版本变化。
+- 下一步：等待用户决定版本号 / CHANGELOG / tag / push / 发布；不自动执行。

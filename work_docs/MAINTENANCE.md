@@ -697,3 +697,47 @@ SQLite 中同一 Subject 的 Event、Memory、Feature State 和最新 Profile。
 
 页面是本地开发工具，默认仅绑定 localhost；不要直接暴露到公网。v0.5.0 既有 28/28 Step
 状态不变，版本号、CHANGELOG、tag 和 push 均未修改。
+
+## MNT-0015 — 完善本地 Web 默认值和 Memory 录入
+
+日期：2026-09-23
+类型：UI / UX
+
+### 需求
+
+用户确认页面中的自动字段应直接显示默认值，并指出 Core 还需要支持 Memory 手动输入。
+
+### 修改前
+
+Web 页面只提供 Event 表单；`Occurred at` 为空时由后端补当前时间，幂等键没有自动生成并显示，
+用户无法在页面直接创建 Memory。
+
+### 修改
+
+- 页面加载时显示当前本地时间和自动生成的幂等键；Event 成功后自动生成下一组值。
+- 增加 Memory 表单和 `/ui/memory` 路由，复用现有 `MemoryService`，支持 key、kind、content、
+  polarity、scope、scope value 和 confidence。
+- 更新本地 Web 文档和合约测试，原有默认 API/OpenAPI、数据库结构和迁移保持不变。
+
+### 涉及文件
+
+- `src/personalization_core/api/routers/local_web.py`：增加 Memory DTO/路由和页面表单、自动默认值。
+- `tests/contract/api/test_local_web.py`：覆盖 Memory 写入与读取。
+- `docs/local-web.md`：补充自动字段和 Memory 使用说明。
+- `work_docs/MAINTENANCE.md`、`work_docs/progress/progress_v0.5.0.md`：记录计划外维护。
+
+### 验证
+
+- `pytest -q tests/contract/api/test_local_web.py`：1 passed。
+- `ruff format`、`ruff check`、`pyright`（涉及文件）：通过。
+- 页面 smoke：验证 Event 与 Memory HTTP 写入、同一 scope 查询返回数据。
+
+结果：通过；无新增依赖、migration 或版本变化。
+
+### Commit
+
+`feat(web): add memory input and visible defaults`（`1824b8e`）
+
+### 备注
+
+页面仍仅面向 localhost 本地开发。
