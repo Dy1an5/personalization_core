@@ -17,6 +17,7 @@ from .models import (
     InferenceBaselineCase,
     MemoryExtractionCase,
     MetricResult,
+    OnlineFeedbackAggregate,
     PreferenceInferenceCase,
     PreferenceLabel,
     ProfileCase,
@@ -818,3 +819,82 @@ def context_token_efficiency(
         ),
         sample_count=len(cases),
     )
+
+
+_ONLINE_BIAS_NOTE = (
+    "descriptive online rate within authorized subject scope; absence of feedback is "
+    "NOT treated as rejection, and accept-rate is not a proxy for true relevance "
+    "(selection and exposure bias apply)"
+)
+
+
+def _online_rate(
+    cases: Sequence[OnlineFeedbackAggregate], field: str, name: str, target: float
+) -> MetricResult:
+    numerator = sum(getattr(case, field) for case in cases)
+    shown = sum(case.shown for case in cases)
+    return _result(
+        name,
+        numerator,
+        shown,
+        target,
+        definition=f"{field} events over shown events; {_ONLINE_BIAS_NOTE}",
+        sample_count=len(cases),
+    )
+
+
+def online_acceptance_rate(
+    cases: Sequence[OnlineFeedbackAggregate], target: float = 0.0
+) -> MetricResult:
+    return _online_rate(cases, "accepted", "online_acceptance_rate", target)
+
+
+def online_rejection_rate(
+    cases: Sequence[OnlineFeedbackAggregate], target: float = 0.0
+) -> MetricResult:
+    return _online_rate(cases, "rejected", "online_rejection_rate", target)
+
+
+def online_skip_rate(
+    cases: Sequence[OnlineFeedbackAggregate], target: float = 0.0
+) -> MetricResult:
+    return _online_rate(cases, "skipped", "online_skip_rate", target)
+
+
+def online_modify_rate(
+    cases: Sequence[OnlineFeedbackAggregate], target: float = 0.0
+) -> MetricResult:
+    return _online_rate(cases, "modified", "online_modify_rate", target)
+
+
+def online_correct_rate(
+    cases: Sequence[OnlineFeedbackAggregate], target: float = 0.0
+) -> MetricResult:
+    return _online_rate(cases, "corrected", "online_correct_rate", target)
+
+
+def exposure_coverage_rate(
+    cases: Sequence[OnlineFeedbackAggregate], target: float = 0.0
+) -> MetricResult:
+    """Shown events over exposures: how much of the exposed population got feedback."""
+
+    shown = sum(case.shown for case in cases)
+    exposures = sum(case.exposures for case in cases)
+    return _result(
+        "exposure_coverage_rate",
+        shown,
+        exposures,
+        target,
+        definition="shown events over exposures; low coverage signals exposure bias",
+        sample_count=len(cases),
+    )
+
+
+def mean_feedback_latency(cases: Sequence[OnlineFeedbackAggregate]) -> float:
+    """Mean decided-minus-shown latency in seconds, or raise when no latencies."""
+
+    total = sum(case.latency_sum_seconds for case in cases)
+    count = sum(case.latency_count for case in cases)
+    if count <= 0:
+        raise ValueError("mean_feedback_latency requires at least one latency sample")
+    return total / count

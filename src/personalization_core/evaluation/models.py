@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import ConfigDict, Field, field_validator, model_validator
 
@@ -456,6 +456,52 @@ class ProviderComparisonReport(_EvaluationModel):
         return self
 
 
+class OnlineFeedbackAggregate(_EvaluationModel):
+    """Privacy-bounded online feedback counts for one window and scope.
+
+    Counts are aggregated by the caller's authorized query layer; Core never
+    aggregates across tenants unless ``scope_kind`` is ``tenant`` AND
+    ``authorized_tenant`` is set. ``window_end`` is exclusive. Absence of feedback
+    is tracked separately from explicit rejection (no implicit negative label).
+    """
+
+    window_start: UtcDatetime
+    window_end: UtcDatetime
+    scope_kind: Literal["subject", "tenant"] = "subject"
+    authorized_tenant: bool = False
+    consent_filtered: bool = True
+    exposures: int = Field(ge=0, strict=True)
+    shown: int = Field(ge=0, strict=True)
+    accepted: int = Field(ge=0, strict=True)
+    rejected: int = Field(ge=0, strict=True)
+    skipped: int = Field(ge=0, strict=True)
+    modified: int = Field(ge=0, strict=True)
+    corrected: int = Field(ge=0, strict=True)
+    latency_sum_seconds: float = Field(default=0.0, ge=0.0, allow_inf_nan=False)
+    latency_count: int = Field(default=0, ge=0, strict=True)
+
+    @model_validator(mode="after")
+    def validate_case(self) -> Self:
+        if self.window_end <= self.window_start:
+            raise ValueError("window_end must be after window_start (end is exclusive)")
+        if self.shown > self.exposures:
+            raise ValueError("shown cannot exceed exposures")
+        decisions = (
+            self.accepted
+            + self.rejected
+            + self.skipped
+            + self.modified
+            + self.corrected
+        )
+        if decisions > self.shown:
+            raise ValueError("decided feedback cannot exceed shown events")
+        if self.latency_count > decisions:
+            raise ValueError("latency_count cannot exceed decided events")
+        if self.scope_kind == "tenant" and not self.authorized_tenant:
+            raise ValueError("tenant aggregation requires explicit authorization")
+        return self
+
+
 class EvaluationDataset(_EvaluationModel):
     dataset_name: NonEmptyString = "evaluation"
     dataset_version: NonEmptyString = "legacy-1"
@@ -644,6 +690,7 @@ __all__ = [
     "InferenceBaselineCase",
     "MemoryExtractionCase",
     "MetricResult",
+    "OnlineFeedbackAggregate",
     "PreferenceInferenceCase",
     "PreferenceLabel",
     "ProfileCase",

@@ -8,10 +8,10 @@
 | --- | --- |
 | 当前版本 | v0.5.0 |
 | 主题 | 反馈、评估与可观测闭环 |
-| 计划进度 | 19/28 Step |
+| 计划进度 | 20/28 Step |
 | 当前 Phase | Phase 4：Provider 对比与线上反馈评测 |
-| 当前 Step | Step 4.2 完成 |
-| 下一步 | Step 4.3 — 定义线上反馈评测窗口和聚合指标 |
+| 当前 Step | Step 4.3 完成 |
+| 下一步 | Step 4.4 — 实现线上反馈指标查询与租户隔离 |
 | 计划文件 | work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md |
 | 开发基线 | v0.4.0 ContextBundle、append-only Event、Feature/Profile 重建、Subject export/purge 和通用 evaluation |
 | 工作区状态 | 本计划初始化时 `git status --short --branch --untracked-files=all` 为干净 |
@@ -60,7 +60,7 @@
 
 - [x] Step 4.1 定义 Provider 对比输入、运行记录与公平比较规则
 - [x] Step 4.2 实现不绑定厂商的 Provider 对比评测执行器
-- [ ] Step 4.3 定义线上反馈评测窗口和聚合指标
+- [x] Step 4.3 定义线上反馈评测窗口和聚合指标
 - [ ] Step 4.4 实现线上反馈指标查询与租户隔离
 
 ### Phase 5：低置信度策略及公共入口
@@ -392,6 +392,22 @@
   - `uv run pytest -q tests/evaluation/test_v050_provider_comparison.py` → 6 passed；`tests/evaluation` 回归通过。
   - `-m "unit or contract"` → 1344 passed, 145 deselected。
   - `ruff format --check`/`ruff check src tests` 通过；`pyright src/personalization_core/evaluation tests/.../test_v050_provider_comparison.py` → 0 errors；`git diff --check` 通过。
-- Commit message/hash：`feat(evaluation): compare provider outputs offline` / 见下方记录。
+- Commit message/hash：`feat(evaluation): compare provider outputs offline` / 短 hash `e966e19`。
 - 遗留问题：无。Provider 结果只读比较，不回写 Core profile。
 - 下一步：Step 4.3 — 定义线上反馈评测窗口和聚合指标。
+
+### Step 4.3 — 定义线上反馈评测窗口和聚合指标（2026-09-23）
+
+- 实际操作：定义隐私受限的在线反馈聚合输入与按窗口/类型分组的聚合指标；不把接受率等同真实相关性、不自动改模型、不做跨 tenant 默认聚合。
+- 涉及文件及作用：
+  - `evaluation/models.py`：`OnlineFeedbackAggregate`（window_start/end（end exclusive）、scope_kind subject|tenant、authorized_tenant、consent_filtered、exposures/shown/accepted/rejected/skipped/modified/corrected、latency_sum_seconds/latency_count）；validator：end>start、shown≤exposures、decisions≤shown、latency_count≤decisions、tenant scope 需 authorized_tenant=True。
+  - `evaluation/metrics.py`：`_online_rate` 辅助 + `online_acceptance_rate/rejection/skip/modify/correct`（各自 /shown，独立分母，definition 含「未反馈≠拒绝、接受率非真实相关性、选择/曝光偏差」）、`exposure_coverage_rate`（shown/exposures）、`mean_feedback_latency`（latency_sum/latency_count，空→raise）；shown=0 → `_result` raise（unavailable）。
+  - `evaluation/__init__.py`：导出 `OnlineFeedbackAggregate` 与 7 个在线指标。
+  - 新增 `tests/unit/evaluation/test_v050_online_metrics.py`：各类型独立 rate、无反馈≠拒绝（rate 0、不强行和为1）、曝光覆盖/延迟、多窗口求和、shown=0 不可用、无延迟样本不可用、tenant 需授权、窗口/计数不变量拒绝。
+- 验证命令与结果：
+  - `uv run pytest -q tests/unit/evaluation/test_v050_online_metrics.py` → 8 passed。
+  - `-m "unit or contract"` → 1352 passed, 145 deselected。
+  - `ruff format --check`/`ruff check src tests` 通过；`pyright`（evaluation + 测试）→ 0 errors；`git diff --check` 通过。
+- Commit message/hash：`feat(evaluation): define online feedback metrics` / 见下方记录。
+- 遗留问题：无。Event 流查询实现（授权 scope/时间窗、schema 版本校验、租户隔离）在 Step 4.4。
+- 下一步：Step 4.4 — 实现线上反馈指标查询与租户隔离。
