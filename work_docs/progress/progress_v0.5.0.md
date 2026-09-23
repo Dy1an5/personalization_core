@@ -8,10 +8,10 @@
 | --- | --- |
 | 当前版本 | v0.5.0 |
 | 主题 | 反馈、评估与可观测闭环 |
-| 计划进度 | 6/28 Step |
+| 计划进度 | 7/28 Step |
 | 当前 Phase | Phase 1：反馈事实与可观测追踪 |
-| 当前 Step | Step 1.4 完成 |
-| 下一步 | Step 1.5 — 扩展导出、删除与 purge 的追踪覆盖 |
+| 当前 Step | Step 1.5 完成 |
+| 下一步 | Step 1.6 — 将明确纠正写为有 Event 证据的显式 Memory |
 | 计划文件 | work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md |
 | 开发基线 | v0.4.0 ContextBundle、append-only Event、Feature/Profile 重建、Subject export/purge 和通用 evaluation |
 | 工作区状态 | 本计划初始化时 `git status --short --branch --untracked-files=all` 为干净 |
@@ -38,7 +38,7 @@
 - [x] Step 1.2 接入反馈 Event 写入与作用域校验
 - [x] Step 1.3 定义 Context 使用与 Provider 执行摘要契约
 - [x] Step 1.4 将调用追踪记录为追加式 Event
-- [ ] Step 1.5 扩展导出、删除与 purge 的追踪覆盖
+- [x] Step 1.5 扩展导出、删除与 purge 的追踪覆盖
 - [ ] Step 1.6 将明确纠正写为有 Event 证据的显式 Memory
 
 ### Phase 2：从事实重放派生结果
@@ -184,6 +184,19 @@
   - `-m "unit or contract"` → 1255 passed, 132 deselected；`tests/integration/sqlite` → 42 passed。
   - `ruff format --check src tests` → 278 files already formatted；`ruff check src tests` → All checks passed；`pyright`（trace_service、__init__、两测试文件）→ 0 errors；`git diff --check` 通过。
   - migration head 仍为 `0006`（未新增）。SQLite 在本环境可直接跑，无需额外提权复核。
-- Commit message/hash：`feat(trace): persist context and provider trace events` / 见下方记录。
+- Commit message/hash：`feat(trace): persist context and provider trace events` / `c6484b48b15e03fb4c0932ca583f5ea1790487c9`。
 - 遗留问题：无。properties 未进任何日志；列表分页为 offset（≤200/页），高频 trace 读取分页优化留待需要时。
 - 下一步：Step 1.5 — 扩展导出、删除与 purge 的追踪覆盖。
+
+### Step 1.5 — 扩展导出、删除与 purge 的追踪覆盖（2026-09-23）
+
+- 实际操作：以端到端测试证明反馈与追踪作为通用 Event 被现有隐私生命周期正确导出与删除；核实无缺口后**未修改任何运行时代码、序列化或 migration**（Step 0.1 基线确认 `export_subject` 空 `EventFilter` + 原始 `list[Event]`、`purge_subject` 类型无关 `delete(EventRow)` 已自动覆盖 properties 与事件级 evidence）。
+- 涉及文件及作用：
+  - 新增 `tests/integration/sqlite/test_v050_feedback_trace_privacy.py`：自建 SQLite 引擎（含 `SQLAlchemyAuditSink`）验证——(1) export 含 `feedback.recorded`/`trace.context_usage`/`trace.provider_execution` 三类 Event 且保留 `schema_version` 与 properties（sentinel `target_id`/`decision_id`）、含事件 evidence；(2) purge 后 `events` 表计数归零、仅保留 1 条 `purge_audit_log` 且其 metadata 不含 sentinel 正文、export 抛 `SubjectNotFoundError`；(3) 两租户 export 事件 id 互斥且 sentinel 不串。
+- 验证命令与结果：
+  - `uv run pytest -q tests/integration/sqlite/test_v050_feedback_trace_privacy.py` → 3 passed。
+  - `uv run pytest -q tests/integration/sqlite -m integration` → 44 passed, 1 deselected（无回归）。
+  - `ruff format --check src tests` → 279 files；`ruff check src tests` → All checks passed；`pyright` 该测试文件 → 0 errors；`git diff --check` 通过。
+- Commit message/hash：`test(privacy): cover feedback trace export and purge` / 见下方记录。
+- 遗留问题：无。未新增表/migration；purge 仍无“删单个 Event”能力（既有 `evidence.event_id` NO ACTION 语义），Step 1.6 只在同 Subject 追加，不触发。
+- 下一步：Step 1.6 — 将明确纠正写为有 Event 证据的显式 Memory（Phase 1 最后一步）。
