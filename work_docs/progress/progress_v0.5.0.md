@@ -8,10 +8,10 @@
 | --- | --- |
 | 当前版本 | v0.5.0 |
 | 主题 | 反馈、评估与可观测闭环 |
-| 计划进度 | 27/28 Step |
-| 当前 Phase | Phase 6：文档与发布门禁 |
-| 当前 Step | Step 6.1 完成 |
-| 下一步 | Step 6.2 — 完成 v0.5.0 全量验证与发布准备 |
+| 计划进度 | 28/28 Step |
+| 当前 Phase | Phase 6：文档与发布门禁（已完成） |
+| 当前 Step | Step 6.2 完成 |
+| 下一步 | 等待用户决定版本号 / CHANGELOG / tag / push / 发布；不自动执行 |
 | 计划文件 | work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md |
 | 开发基线 | v0.4.0 ContextBundle、append-only Event、Feature/Profile 重建、Subject export/purge 和通用 evaluation |
 | 工作区状态 | 本计划初始化时 `git status --short --branch --untracked-files=all` 为干净 |
@@ -74,7 +74,7 @@
 ### Phase 6：文档与发布门禁
 
 - [x] Step 6.1 完成反馈、追踪、重放和评测文档
-- [ ] Step 6.2 完成 v0.5.0 全量验证与发布准备
+- [x] Step 6.2 完成 v0.5.0 全量验证与发布准备
 
 ## 执行记录
 
@@ -524,6 +524,28 @@
 - 验证命令与结果：
   - 临时脚本抽取所有 ```json 代码块 `json.loads`：全部解析通过；正则抽取相对链接 `](...)` 对 `docs/`（README 用仓库根）逐一存在性检查：全部可解析（含新链到 `replay-and-observability-v0.5.md`/`evaluation-v0.5.md`）。
   - `git diff --check` → 通过（exit 0）。无运行时代码/迁移/依赖改动，无需运行代码测试。
-- Commit message/hash：`docs(v0.5): document feedback and evaluation loop` / 见下方记录。
+- Commit message/hash：`docs(v0.5): document feedback and evaluation loop` / 短 hash `9633eb0`。
 - 遗留问题：无。发布门禁（ruff/pyright/全量提升权限测试/build/release_smoke、28/28 核对、不 push/不 tag）在 Step 6.2。
 - 下一步：Step 6.2 — 完成 v0.5.0 全量验证与发布准备。
+
+### Step 6.2 — 完成 v0.5.0 全量验证与发布准备（2026-09-23）
+
+- 实际操作：执行完整发布门禁并核对计划/progress/代码一致；**未创建 tag、未 push、未发布包、未改包版本/CHANGELOG、未破坏历史**；本步只产生门禁记录 commit。逐项验收见下。
+- 涉及文件及作用：仅 `work_docs/progress/progress_v0.5.0.md` 与 `AGENTS.md` 状态推进；`uv build` 产物落 `dist/`（被忽略，不入库）。
+- 门禁执行与真实结果（均 `env UV_NO_SYNC=1 UV_CACHE_DIR=/tmp/... uv run ...`，普通沙盒未触发 SQLite/HTTP 超时）：
+  - `ruff format --check src tests` → 311 files already formatted（通过）。
+  - `ruff check src tests` → All checks passed。
+  - `pyright`（全量 src+tests, strict）→ 0 errors。
+  - 全量 `pytest -q` → **1553 passed, 15 skipped, 0 failed, 0 timeout**（9.4s）。15 个 skip 全部有具体原因：`tests/evaluation/test_external.py`（外部 Provider 评测需 `EVAL_EXTERNAL=1`，opt-in）1 项、`tests/integration/postgres/*`（`POSTGRES_TEST_URL` 未配置）14 项；均非失败、非 timeout。aiosqlite 线程收尾的 “Event loop is closed” 为 teardown warning，非用例失败。
+  - `uv build` → 成功产出 `personalization_core-0.4.0` wheel + sdist（版本号未动，符合“不擅自升版本”）。
+  - `uv run python scripts/release_smoke.py` → exit 0（用安装包跑通 ingest→drain→evaluation 冒烟）。
+- 一致性核对：
+  - **28/28 Step 各自独立可解析 commit**：Step 0.1…6.1 已各有 `feat/test/docs` commit（见 `git log 4718384..HEAD`，27 个既有 + 本次 6.2）。
+  - **migration 与 Event-only 决策一致**：`migrations/versions/` head 仍为 `0006_profile_candidates`，v0.5 未新增迁移或表；反馈/trace 全部走既有 `events` 表 `properties`。
+  - **无意外依赖**：`pyproject.toml`/`uv.lock` 未改动。
+  - **OpenAPI / public API / 文档 / progress 与代码一致**：`test_openapi_compatibility`（baseline 无破坏性删除 + `docs/openapi-0.4.0.json` 快照与当前 app 一致）、`test_public_api_freeze`、`test_v050_public_api` 全通过；`PUBLIC_API_VERSION` 仍 `0.4.0`；Step 6.1 文档描述与实现一致（trace_id 由调用方拥有等）。
+  - **本地完整测试树前提**：`tests/` 被 `.gitignore` 忽略，Step 5.3/5.4/5.5 的新契约/E2E/隐私文件按既有约定以 `git add -f` 单独入库，`docs/*/openapi.json` 快照为已跟踪文件；“全量通过”仅在含完整未跟踪测试树的本地工作区有效，非干净检出可复现——已在记录中标注。`git status`/`git diff` 除本文档外无本任务遗留。
+- 验收标准逐条：28/28 完成 ✓；全量无失败/timeout、skip 有因 ✓；lint/format/pyright/build/smoke 通过 ✓；migration 与 Event-only 一致、无意外依赖 ✓；OpenAPI/public API/文档/progress 与代码一致 ✓；测试树前提已声明、工作区无遗留 ✓。
+- Commit message/hash：`chore(release): verify v0.5 feedback readiness` / 见下方记录。
+- 遗留问题：无（发布动作留给用户决定）。
+- 下一步：等待用户决定版本号 / CHANGELOG / tag / push / 发布；不自动执行。
