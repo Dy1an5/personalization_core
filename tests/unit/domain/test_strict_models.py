@@ -33,6 +33,7 @@ from personalization_core.domain.enums import (
     MemoryState,
     MemoryTransitionType,
     Polarity,
+    ReplayStage,
     ResolutionType,
     TraceStatus,
 )
@@ -60,6 +61,11 @@ from personalization_core.domain.memory import (
     PreferenceTarget,
 )
 from personalization_core.domain.profile import ProfileCandidate
+from personalization_core.domain.replay import (
+    ReplayReport,
+    ReplayRequest,
+    ReplayStageError,
+)
 from personalization_core.domain.traces import (
     ContextUsageTrace,
     ProviderExecutionTrace,
@@ -373,6 +379,32 @@ VALUE_PAYLOADS: Final[dict[type[BaseModel], dict[str, object]]] = {
         "input_contract_version": "context-usage-trace-1.0",
         "status": TraceStatus.OK,
         "occurred_at": NOW,
+    },
+    ReplayRequest: {
+        "pipeline_name": "default",
+        "pipeline_version": "0.3.0",
+        "context_policy_version": "context-policy-2.0",
+        "as_of": NOW,
+    },
+    ReplayStageError: {
+        "stage": ReplayStage.FEATURE,
+        "code": "UNKNOWN_PIPELINE",
+        "message": "pipeline version is not registered",
+    },
+    ReplayReport: {
+        "subject": SUBJECT_PAYLOAD,
+        "mode": "dry_run",
+        "pipeline_name": "default",
+        "pipeline_version": "0.3.0",
+        "context_policy_version": "context-policy-2.0",
+        "as_of": NOW,
+        "event_count": 0,
+        "input_digest": "0" * 64,
+        "feature_count": 0,
+        "profile_count": 0,
+        "context_count": 0,
+        "started_at": NOW,
+        "finished_at": NOW,
     },
 }
 VALUE_PAYLOAD_PARAMS: Final = [

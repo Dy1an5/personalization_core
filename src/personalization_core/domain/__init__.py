@@ -40,6 +40,8 @@ from .enums import (
     MemoryState,
     MemoryTransitionType,
     Polarity,
+    ReplayMode,
+    ReplayStage,
     TraceStatus,
 )
 from .errors import (
@@ -84,6 +86,7 @@ from .memory import (
     supersede_memory,
 )
 from .profile import ProfileCandidate
+from .replay import ReplayReport, ReplayRequest, ReplayStageError
 from .traces import ContextUsageTrace, ProviderExecutionTrace
 from .types import JsonValue, UtcDatetime
 
@@ -152,6 +155,11 @@ __all__ = [
     "ProviderNetworkError",
     "ProviderTimeoutError",
     "PurgeConfirmationRequiredError",
+    "ReplayMode",
+    "ReplayReport",
+    "ReplayRequest",
+    "ReplayStage",
+    "ReplayStageError",
     "RevisionConflictError",
     "SubjectDeletedError",
     "SubjectId",

@@ -109,6 +109,12 @@ EXPECTED_PUBLIC_API: Final = frozenset(
         "ProviderTimeoutError",
         "PurgeConfirmationRequiredError",
         "RevisionConflictError",
+        # replay (v0.5)
+        "ReplayMode",
+        "ReplayReport",
+        "ReplayRequest",
+        "ReplayStage",
+        "ReplayStageError",
         "SubjectDeletedError",
         "SubjectNotFoundError",
         "TenantScopeViolationError",

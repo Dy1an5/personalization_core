@@ -8,10 +8,10 @@
 | --- | --- |
 | 当前版本 | v0.5.0 |
 | 主题 | 反馈、评估与可观测闭环 |
-| 计划进度 | 8/28 Step |
+| 计划进度 | 9/28 Step |
 | 当前 Phase | Phase 2：从事实重放派生结果 |
-| 当前 Step | Step 1.6 完成（Phase 1 完成） |
-| 下一步 | Step 2.1 — 定义有版本的重放请求、范围和报告 |
+| 当前 Step | Step 2.1 完成 |
+| 下一步 | Step 2.2 — 实现 Feature 与 Profile 确定性重放协调 |
 | 计划文件 | work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md |
 | 开发基线 | v0.4.0 ContextBundle、append-only Event、Feature/Profile 重建、Subject export/purge 和通用 evaluation |
 | 工作区状态 | 本计划初始化时 `git status --short --branch --untracked-files=all` 为干净 |
@@ -43,7 +43,7 @@
 
 ### Phase 2：从事实重放派生结果
 
-- [ ] Step 2.1 定义有版本的重放请求、范围和报告
+- [x] Step 2.1 定义有版本的重放请求、范围和报告
 - [ ] Step 2.2 实现 Feature 与 Profile 确定性重放协调
 - [ ] Step 2.3 实现 Context 重放和输出差异摘要
 - [ ] Step 2.4 验证重放隔离、幂等性和历史可解释性
@@ -214,6 +214,23 @@
   - `-m "unit or contract"` → 1262 passed, 137 deselected；`tests/integration/sqlite` → 47 passed。
   - `ruff format --check src tests` → 282 files；`ruff check src tests` → All checks passed；`pyright`（新服务、__init__、两测试）→ 0 errors；`git diff --check` 通过；migration head 仍 `0006`。
 - 事务语义：纠正采用「Event 先提交（append-only 事实不回滚）+ Memory 侧单事务原子创建/替代」，重试时 Event replay 复用同 id、Memory 内容幂等，故不产生重复修订；符合“原 Event/旧 revision/evidence provenance 均保留”。
-- Commit message/hash：`feat(feedback): project explicit corrections into memory` / 见下方记录。
+- Commit message/hash：`feat(feedback): project explicit corrections into memory` / `383a1d073022be301c7e02a6393517e06d848cf8`。
 - 遗留问题：无。低置信度/Provider 不介入纠正投影。
 - 下一步：Phase 2 Step 2.1 — 定义有版本的重放请求、范围和报告。
+
+### Step 2.1 — 定义有版本的重放请求、范围和报告（2026-09-23）
+
+- 实际操作：新增重放 domain 契约 DTO（不执行重放、不覆盖派生表、不新增 API）。
+- 涉及文件及作用：
+  - `src/personalization_core/domain/enums.py`：新增 `ReplayMode`（dry_run/commit_projection）与 `ReplayStage`（feature/profile/context）。
+  - 新增 `src/personalization_core/domain/replay.py`：`ReplayRequest`（**无 subject 字段**防伪造，pipeline_name/version、context_policy_version、固定 as_of、mode 默认 dry_run、可选 event_from/to 且 from≤to、dimensions ≤50 去重排序、`schema_version` Literal）；`ReplayStageError`（stage/code/message，无正文无 subject）；`ReplayReport`（subject、mode、版本、as_of、窗口、event_count≥0、input_digest 必填 64hex、feature/profile/context 计数与可选 digest、started/finished_at 且 start≤finish、replayable + 可读 replayability、errors 列表、`schema_version` Literal、`to_properties()`）。
+  - `domain/__init__.py`：导出 `ReplayMode/ReplayReport/ReplayRequest/ReplayStage/ReplayStageError`，`__all__` 保持字母序。
+  - `tests/unit/domain/test_public_api.py`、`test_strict_models.py`：登记 5 新名/3 模型。
+  - 新增 `tests/unit/domain/test_replay.py`：默认 dry_run/当前版本、请求拒绝 subject/tenant/namespace 越权字段、dimensions 排序/去重/上限、窗口顺序、naive datetime、未知 schema_version、报告 digest 格式/计数/timing/未知 mode/额外正文、stage_error 无 subject、报告 subject 合法、可选 digest 为 None。
+- 验证命令与结果：
+  - `uv run pytest -q tests/unit/domain/test_replay.py tests/unit/domain/test_public_api.py tests/unit/domain/test_strict_models.py` → 140 passed。
+  - `-m "unit or contract"` → 1283 passed, 137 deselected。
+  - `ruff format --check`/`ruff check src tests` 通过；`pyright src/personalization_core/domain tests/unit/domain/test_replay.py` → 0 errors；`git diff --check` 通过。
+- Commit message/hash：`feat(replay): define versioned replay contracts` / 见下方记录。
+- 遗留问题：无。dry_run 与 commit_projection 的实际副作用语义在 Step 2.2 用隔离 UoW 落实。
+- 下一步：Step 2.2 — 实现 Feature 与 Profile 确定性重放协调。

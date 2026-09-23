@@ -30,6 +30,17 @@ class TraceStatus(StrEnum):
     SKIPPED = "skipped"
 
 
+class ReplayMode(StrEnum):
+    DRY_RUN = "dry_run"
+    COMMIT_PROJECTION = "commit_projection"
+
+
+class ReplayStage(StrEnum):
+    FEATURE = "feature"
+    PROFILE = "profile"
+    CONTEXT = "context"
+
+
 class FeatureStateStatus(StrEnum):
     CANDIDATE = "candidate"
     ESTABLISHED = "established"
