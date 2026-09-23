@@ -643,3 +643,57 @@ v0.4.0 仍未创建 tag 或 push；本次未开始 v0.5.0 Step 0.1。
 ### 备注
 
 测试树被 Git 忽略，本地全量结果只适用于包含完整 `tests/` 的当前工作区；PostgreSQL 未配置和外部 Provider opt-in 用例按原因跳过。
+
+## MNT-0014 — 增加本地 SQLite 手动录入 Web UI
+
+日期：2026-09-23
+类型：UI / UX
+
+### 需求
+
+提供一个简单的本地 Web 页面，让用户手动输入进入 Core 的通用 Event 字段，并查看本地
+SQLite 中同一 Subject 的 Event、Memory、Feature State 和最新 Profile。
+
+### 修改前
+
+仓库只有需要 Bearer 认证的 `/v1` API 和 SDK 入口；没有面向本地 SQLite 的浏览器表单，也
+没有一个开箱即用的本地 Web 启动命令。
+
+### 修改
+
+- 增加显式启用的本地 Web 路由：手动录入 Event、按 scope 查询派生数据，并复用现有
+  `EventService` / Application Service，不直接操作 SQLite 表。
+- 增加 SQLite 本地 Web 工厂和 `personalization-core-web` 启动命令，默认使用
+  `personalization.db`、绑定 `127.0.0.1`，并启用本地 job worker。
+- 增加使用文档和本地 Web 合约测试；默认 `create_app()` 不挂载页面，既有 API/OpenAPI
+  行为保持不变。
+
+### 涉及文件
+
+- `src/personalization_core/api/routers/local_web.py`：页面、Event 输入和 SQLite 数据查询。
+- `src/personalization_core/api/local.py`：本地 SQLite Web App 工厂和启动入口。
+- `src/personalization_core/api/app.py`、`src/personalization_core/api/routers/__init__.py`：
+  增加显式 `local_web_enabled` 路由开关。
+- `pyproject.toml`：注册 `personalization-core-web` 命令。
+- `docs/local-web.md`：启动、配置和安全边界说明。
+- `tests/contract/api/test_local_web.py`：页面、写入和读取闭环合约测试。
+
+### 验证
+
+- 默认沙盒本地 SQLite smoke：超时；符合 `AGENTS.md` 已记录的 SQLite 异步初始化限制。
+- 提升权限本地 SQLite smoke：通过，验证页面 GET、Event created/replayed 和数据读取。
+- `pytest -q tests/contract/api/test_local_web.py`：1 passed。
+- 提升权限定向 API 回归：6 passed。
+- `ruff format --check`、`ruff check`、`pyright`（涉及文件）：通过。
+- `tests/contract/test_openapi_compatibility.py`：2 passed。
+
+结果：通过；未改变默认 API/OpenAPI，未新增 migration 或依赖。
+
+### Commit
+
+`feat(web): add local SQLite browser UI`（`c75f1a7`）
+
+### 备注
+
+页面是本地开发工具，默认仅绑定 localhost；不要直接暴露到公网。v0.5.0 既有 28/28 Step
+状态不变，版本号、CHANGELOG、tag 和 push 均未修改。

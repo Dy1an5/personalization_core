@@ -558,3 +558,21 @@
 - Commit message：`fix(v0.5): correct replay and feedback edge cases`。
 - 遗留问题：无；全量测试结论只适用于当前含完整 `tests/` 的本地工作区。
 - 下一步：等待用户决定版本号 / CHANGELOG / tag / push / 发布；不自动执行。
+
+## 计划外维护（MNT-0014）
+
+- 实际操作：新增显式启用的本地 SQLite Web UI，支持手动录入通用 Event，并按
+  `(tenant_id, namespace, subject_id)` 查看 Event、Memory、Feature State 和最新 Profile；写入
+  复用 Application Service，新增本地工厂、启动命令、文档和合约测试。原 v0.5.0 28/28 Step
+  状态未变。
+- 涉及文件及作用：`src/personalization_core/api/routers/local_web.py` 提供页面、输入 DTO、
+  ingest/data 路由；`src/personalization_core/api/local.py` 提供 SQLite App factory；
+  `src/personalization_core/api/app.py` 和 `routers/__init__.py` 提供显式挂载开关；
+  `pyproject.toml` 注册 `personalization-core-web`；`docs/local-web.md` 记录使用边界；
+  `tests/contract/api/test_local_web.py` 覆盖浏览器入口闭环。
+- 验证：默认沙盒 SQLite smoke 超时（已知环境限制）；提升权限 SQLite smoke 通过；本地 Web
+  合约 1 passed；提升权限 API 定向回归 6 passed；OpenAPI 兼容性 2 passed；涉及文件
+  `ruff format --check`、`ruff check`、`pyright` 全部通过。
+- Commit message/hash：`feat(web): add local SQLite browser UI` / `c75f1a7`。
+- 遗留问题：无；页面仅面向 localhost 本地开发，不应直接公网暴露；未新增 migration/依赖。
+- 下一步：等待用户决定版本号 / CHANGELOG / tag / push / 发布；不自动执行。
