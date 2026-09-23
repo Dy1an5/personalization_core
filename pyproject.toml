@@ -21,6 +21,7 @@ dependencies = [
 [project.scripts]
 personalization-core = "personalization_core:main"
 personalization-core-eval = "personalization_core.evaluation.cli:main"
+personalization-core-web = "personalization_core.api.local:main"
 
 [project.optional-dependencies]
 postgres = [

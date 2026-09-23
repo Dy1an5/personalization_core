@@ -26,6 +26,7 @@ from .routers import (
     feedback,
     health,
     jobs,
+    local_web,
     memories,
     profiles,
     subjects,
@@ -121,6 +122,7 @@ def create_app(
     job_worker_enabled: bool = False,
     job_worker_limit: int = 1,
     job_worker_poll_interval: float | None = None,
+    local_web_enabled: bool = False,
 ) -> FastAPI:
     active_metrics = metrics or engine.metrics
 
@@ -160,4 +162,6 @@ def create_app(
     app.include_router(context.router, prefix="/v1")
     app.include_router(subjects.router, prefix="/v1")
     app.include_router(feedback.router, prefix="/v1")
+    if local_web_enabled:
+        app.include_router(local_web.router)
     return app
