@@ -590,3 +590,17 @@
 - Commit message/hash：`feat(web): add memory input and visible defaults` / `1824b8e`。
 - 遗留问题：无；页面仍仅面向 localhost 本地开发，无新增依赖/migration/版本变化。
 - 下一步：等待用户决定版本号 / CHANGELOG / tag / push / 发布；不自动执行。
+
+## 计划外维护（MNT-0016）
+
+- 实际操作：定位 `personalization.db` 的 Alembic 标记与真实表结构漂移，新增本地 Web 启动前
+  migration，并修复旧 `Base.metadata.create_all` 数据库的 0003/0005 缺失列；实际数据库升级到
+  `0006_profile_candidates`，原有 Subject/Event 保留。v0.5.0 28/28 Step 状态未变。
+- 涉及文件及作用：`src/personalization_core/api/local.py` 在本地 Web 启动前升级/修复 SQLite；
+  `tests/contract/api/test_local_web.py` 覆盖 legacy marker 修复；`work_docs/` 记录维护结果。
+- 验证：备份副本升级成功；实际数据库 integrity check 为 `ok`；实际 scope
+  `bilibili/agent/dylan` Web 查询 HTTP 200；定向测试 4 passed；Ruff/Pyright 全部通过。
+- Commit message/hash：`fix(web): repair legacy SQLite schema before serving` / `d03c534`。
+- 遗留问题：无；实际数据库备份位于 `/tmp/personalization-core-before-feature-repair-final.sqlite`，
+  无新增依赖或 migration 文件。
+- 下一步：等待用户决定版本号 / CHANGELOG / tag / push / 发布；不自动执行。

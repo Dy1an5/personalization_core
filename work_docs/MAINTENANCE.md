@@ -741,3 +741,54 @@ Web 页面只提供 Event 表单；`Occurred at` 为空时由后端补当前时�
 ### 备注
 
 页面仍仅面向 localhost 本地开发。
+
+## MNT-0016 — 修复本地 SQLite schema 漂移导致的 Web 查询失败
+
+日期：2026-09-23
+类型：Fix
+
+### 需求
+
+本地 Web 访问现有 `personalization.db` 时失败，需要恢复 Event、Memory、Feature State 和
+Profile 查询。
+
+### 修改前
+
+数据库文件完整性正常，但 Alembic 标记为 `0001_initial`，实际表结构来自多个后续版本：缺少
+`memories.producer_name`、`feature_states.confidence_factors` 等 ORM 当前需要的列。直接从
+`0001_initial` 执行 migration 又会因为后续表已存在而失败，页面 `/ui/data` 返回 500。
+
+### 修改
+
+- 本地 Web 启动时自动执行 SQLite `alembic upgrade head`。
+- 增加 legacy schema marker 修复：识别由旧 `Base.metadata.create_all` 产生的错标数据库，补齐
+  0003/0005 缺失列和兼容默认值，再让 Alembic 应用 0006 migration。
+- 将当前 `personalization.db` 升级到 `0006_profile_candidates`；保留原有 1 个 Subject 和
+  1 个 Event，未清空业务数据。
+
+### 涉及文件
+
+- `src/personalization_core/api/local.py`：本地 SQLite migration、legacy schema 修复和启动前升级。
+- `tests/contract/api/test_local_web.py`：增加 legacy marker 修复回归测试。
+- `work_docs/MAINTENANCE.md`、`work_docs/progress/progress_v0.5.0.md`：记录问题、修复和验证。
+
+### 验证
+
+- SQLite `PRAGMA integrity_check`：`ok`。
+- 备份副本 migration：升级到 `0006_profile_candidates`，1 个 Subject、1 个 Event 保留。
+- 实际 Web 查询（`bilibili / agent / dylan`）：HTTP 200，返回 1 个 Event，Memory/Feature/Profile
+  查询正常返回空集合/空值。
+- `pytest -q tests/contract/api/test_local_web.py tests/contract/test_openapi_compatibility.py`：4 passed。
+- Ruff format/check、Pyright（涉及文件）：通过。
+
+结果：通过；实际数据库备份在 `/tmp/personalization-core-before-feature-repair-final.sqlite`，
+无新增依赖或 migration 文件。
+
+### Commit
+
+`fix(web): repair legacy SQLite schema before serving`（`d03c534`）
+
+### 备注
+
+如果启动时使用其他 SQLite 文件，Web 会对该文件执行同样的本地 migration；页面仍仅面向
+localhost 使用。
