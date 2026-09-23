@@ -17,8 +17,16 @@ def render_markdown(report: EvaluationReport) -> str:
         "",
         f"Overall: **{'PASS' if report.passed else 'FAIL'}**",
         "",
+        f"Data source: `{report.data_source}` "
+        "(offline only; never a proxy for online effect)",
+        f"Domain: `{report.domain}` | Task: `{report.task}` "
+        f"| Contract: `{report.contract_version}`",
         f"Dataset version: `{report.dataset_version}`",
+        f"Source hash: `{report.source_hash or 'unknown'}`",
         f"Pipeline version: `{report.pipeline_version}`",
+        f"Context policy version: `{report.context_policy_version}`",
+        f"Token estimator: `{report.token_estimator_name}` "
+        f"`{report.token_estimator_version}` (estimated, not real cost)",
         f"Extractor versions: `{', '.join(report.extractor_versions) or 'none'}`",
         f"Aggregator versions: `{', '.join(report.aggregator_versions) or 'none'}`",
         f"Profile algorithm version: `{report.profile_algorithm_version}`",
@@ -56,6 +64,9 @@ def render_markdown(report: EvaluationReport) -> str:
                 f"{calibration.empirical_accuracy:.6f} |"
             )
         lines.append("\nCalibration is descriptive only and does not affect PASS/FAIL.")
+    if report.skipped:
+        lines.extend(["", "## Skipped metrics", ""])
+        lines.extend(f"- {reason}" for reason in report.skipped)
     return "\n".join(lines) + "\n"
 
 

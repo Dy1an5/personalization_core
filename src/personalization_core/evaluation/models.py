@@ -511,6 +511,9 @@ class EvaluationReport(_EvaluationModel):
     domain: NonEmptyString = "generic"
     task: NonEmptyString = "mixed"
     contract_version: NonEmptyString = "evaluation-1"
+    data_source: NonEmptyString = "offline"
+    source_hash: NonEmptyString | None = None
+    skipped: list[NonEmptyString] = Field(default_factory=list)
     pipeline_version: NonEmptyString = "unspecified"
     context_algorithm_version: NonEmptyString = "unspecified"
     context_policy_version: NonEmptyString = "unspecified"

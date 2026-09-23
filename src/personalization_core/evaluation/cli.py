@@ -9,7 +9,12 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from .report import render_json, render_markdown
-from .runner import load_dataset, run_evaluation
+from .runner import (
+    default_dataset_path,
+    load_dataset,
+    run_evaluation,
+    source_hash_of,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -37,10 +42,14 @@ def _write(path: Path, content: str) -> None:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        dataset = load_dataset(args.dataset)
+        source = args.dataset if args.dataset is not None else default_dataset_path()
+        if source.is_dir():
+            source = source / "minimal.json"
+        dataset = load_dataset(source)
         report = run_evaluation(
             dataset,
-            dataset_name=(args.dataset.stem if args.dataset else "minimal"),
+            dataset_name=source.stem,
+            source_hash=source_hash_of(source),
         )
     except (OSError, ValueError, ValidationError) as exc:
         print(f"evaluation input error: {exc}", file=sys.stderr)

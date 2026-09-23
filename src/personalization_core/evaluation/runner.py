@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Sequence
 from pathlib import Path
@@ -12,23 +13,33 @@ from .metrics import (
     candidate_gate_accuracy,
     conflict_retention_rate,
     context_baseline_metrics,
+    context_conflict_exposure,
+    context_constraint_compliance,
     context_constraint_retention,
+    context_relevance_ndcg,
+    context_token_efficiency,
     evidence_coverage,
     expected_calibration_error,
     explicit_precedence_accuracy,
+    feature_extraction_f1,
+    feature_extraction_precision,
+    feature_extraction_recall,
     memory_extraction_precision,
     memory_extraction_recall,
+    preference_accuracy,
     preference_conflict_accuracy,
     profile_change_sensitivity,
     profile_stability,
     provider_failure_mapping_accuracy,
     rebuild_determinism,
+    required_evidence_coverage,
     retrieval_mrr,
     retrieval_recall_at_k,
     tenant_isolation_leakage_rate,
 )
 from .models import (
     CalibrationBin,
+    ContextQualityCase,
     EvaluationDataset,
     EvaluationReport,
     InferenceBaselineCase,
@@ -61,10 +72,20 @@ def load_dataset(path: str | Path | None = None) -> EvaluationDataset:
         return EvaluationDataset.model_validate(json.load(handle))
 
 
+def source_hash_of(path: str | Path) -> str:
+    """SHA-256 of a dataset file, recorded so a report is tied to exact inputs."""
+
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
 def run_evaluation(
-    dataset: EvaluationDataset, dataset_name: str = "evaluation"
+    dataset: EvaluationDataset,
+    dataset_name: str = "evaluation",
+    *,
+    source_hash: str | None = None,
 ) -> EvaluationReport:
     metrics: list[MetricResult] = []
+    skipped: list[str] = []
     if dataset.inference_baseline:
         metrics.extend(
             [
@@ -113,6 +134,20 @@ def run_evaluation(
                 brier_score(dataset.calibration_labels),
             ]
         )
+    if dataset.feature_extraction:
+        metrics.extend(
+            [
+                feature_extraction_precision(dataset.feature_extraction),
+                feature_extraction_recall(dataset.feature_extraction),
+                feature_extraction_f1(dataset.feature_extraction),
+            ]
+        )
+    if dataset.preference_inference:
+        metrics.append(preference_accuracy(dataset.preference_inference))
+    if dataset.evidence_coverage:
+        metrics.append(required_evidence_coverage(dataset.evidence_coverage))
+    if dataset.context_quality:
+        metrics.extend(_context_quality_metrics(dataset.context_quality, skipped))
 
     sample_count = sum(
         len(collection)
@@ -127,11 +162,21 @@ def run_evaluation(
             dataset.provider_failures,
             dataset.context_baseline,
             dataset.calibration_labels,
+            dataset.feature_extraction,
+            dataset.preference_inference,
+            dataset.evidence_coverage,
+            dataset.context_quality,
         )
     )
     return EvaluationReport(
         dataset_name=dataset_name,
         dataset_version=dataset.dataset_version,
+        domain=dataset.domain,
+        task=dataset.task,
+        contract_version=dataset.contract_version,
+        data_source="offline",
+        source_hash=source_hash,
+        skipped=skipped,
         pipeline_version=dataset.pipeline_version,
         context_algorithm_version=dataset.context_algorithm_version,
         context_policy_version=dataset.context_policy_version,
@@ -148,6 +193,33 @@ def run_evaluation(
             + calibration_bins(dataset.calibration_labels)
         ),
     )
+
+
+def _context_quality_metrics(
+    cases: Sequence[ContextQualityCase], skipped: list[str]
+) -> list[MetricResult]:
+    """Compute the four Context metrics, recording any that are unavailable.
+
+    ``skipped`` collects metrics whose denominator is empty (e.g. a dataset with no
+    constraints or no expected conflicts) instead of failing the whole report.
+    """
+
+    builders = (
+        ("context_relevance_ndcg", lambda: context_relevance_ndcg(cases)),
+        (
+            "context_constraint_compliance",
+            lambda: context_constraint_compliance(cases),
+        ),
+        ("context_conflict_exposure", lambda: context_conflict_exposure(cases)),
+        ("context_token_efficiency", lambda: context_token_efficiency(cases)),
+    )
+    results: list[MetricResult] = []
+    for name, build in builders:
+        try:
+            results.append(build())
+        except ValueError as error:
+            skipped.append(f"{name}: unavailable ({error})")
+    return results
 
 
 def _calibration(cases: Sequence[InferenceBaselineCase]) -> list[CalibrationBin]:

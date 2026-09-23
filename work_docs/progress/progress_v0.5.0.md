@@ -8,10 +8,10 @@
 | --- | --- |
 | 当前版本 | v0.5.0 |
 | 主题 | 反馈、评估与可观测闭环 |
-| 计划进度 | 16/28 Step |
-| 当前 Phase | Phase 3：通用离线评测和指标 |
-| 当前 Step | Step 3.4 完成 |
-| 下一步 | Step 3.5 — 接入离线回放评测运行器、报告与 CLI |
+| 计划进度 | 17/28 Step |
+| 当前 Phase | Phase 4：Provider 对比与线上反馈评测 |
+| 当前 Step | Step 3.5 完成（Phase 3 完成） |
+| 下一步 | Step 4.1 — 定义 Provider 对比输入、运行记录与公平比较规则 |
 | 计划文件 | work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md |
 | 开发基线 | v0.4.0 ContextBundle、append-only Event、Feature/Profile 重建、Subject export/purge 和通用 evaluation |
 | 工作区状态 | 本计划初始化时 `git status --short --branch --untracked-files=all` 为干净 |
@@ -54,7 +54,7 @@
 - [x] Step 3.2 实现 Feature 提取、偏好准确率和证据覆盖率指标
 - [x] Step 3.3 实现置信度校准指标及分桶报告
 - [x] Step 3.4 实现 Context 相关性、约束、冲突和 token 效率指标
-- [ ] Step 3.5 接入离线回放评测运行器、报告与 CLI
+- [x] Step 3.5 接入离线回放评测运行器、报告与 CLI
 
 ### Phase 4：Provider 对比与线上反馈评测
 
@@ -343,6 +343,23 @@
   - `uv run pytest -q tests/unit/evaluation/test_v050_context_metrics.py tests/evaluation` → 27 passed, 1 skipped。
   - `-m "unit or contract"` → 1323 passed, 145 deselected。
   - `ruff format --check`/`ruff check src tests` 通过；`pyright src/personalization_core/evaluation` → 0 errors；`git diff --check` 通过。
-- Commit message/hash：`feat(evaluation): measure context quality and token efficiency` / 见下方记录。
+- Commit message/hash：`feat(evaluation): measure context quality and token efficiency` / 短 hash `3cd2923`。
 - 遗留问题：这些指标尚未接入 `run_evaluation`（Step 3.5 统一接线并加 CLI）。
 - 下一步：Step 3.5 — 接入离线回放评测运行器、报告与 CLI。
+
+### Step 3.5 — 接入离线回放评测运行器、报告与 CLI（2026-09-23）
+
+- 实际操作：把 3.2-3.4 的新指标接入 `run_evaluation`，报告输出数据集 hash/来源/skip 原因，CLI 计算并传入 source_hash；**无网络、不读线上库、不称离线为线上表现**。
+- 涉及文件及作用：
+  - `evaluation/models.py`：`EvaluationReport` 增 `data_source`（默认 offline）、`source_hash`、`skipped`。
+  - `evaluation/runner.py`：`run_evaluation` 增 `source_hash` 关键字参、feature_extraction（precision/recall/f1）、preference_inference（preference_accuracy）、evidence_coverage（required_evidence_coverage）、context_quality（经 `_context_quality_metrics`，Unavailable→记 `skipped` 而非崩溃）分支；sample_count 计入新集合；报告透传 domain/task/contract_version/data_source/source_hash/skipped；新增 `source_hash_of(path)`。
+  - `evaluation/report.py`：Markdown 渲染 data source/domain/task/contract/source hash/context policy/token estimator（标注估算）与「Skipped metrics」小节。
+  - `evaluation/cli.py`：解析并 resolve dataset（含目录→minimal.json），计算 `source_hash_of` 传入；旧参数 `--dataset/--json-out/--markdown-out` 保持，dataset_name 仍取文件 stem（默认 "minimal"）。
+  - 新增 `tests/evaluation/test_v050_offline_runner.py`：全集合指标产出、metric.sample_count 与真实样本一致、render 确定性且无正文、不可用 context 指标记 skip 不致命、CLI 正常/坏 JSON/空 dataset 退出码。
+- 验证命令与结果：
+  - `uv run pytest -q tests/evaluation` → 28 passed, 1 skipped。
+  - `-m "unit or contract"` → 1329 passed, 145 deselected。
+  - `ruff format --check`/`ruff check src tests` 通过；`pyright src/personalization_core/evaluation` → 0 errors；`git diff --check` 通过。
+- Commit message/hash：`feat(evaluation): run offline replay evaluations` / 见下方记录。
+- 遗留问题：无。CLI 未新增必需参数，向后兼容。
+- 下一步：Phase 4 Step 4.1 — 定义 Provider 对比输入、运行记录与公平比较规则。
