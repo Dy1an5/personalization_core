@@ -82,6 +82,6 @@
 
 - 实际操作：新建 `work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md`，定义 7 个 Phase、28 个 Step；新建本进度文件；更新 `AGENTS.md` 的当前版本和文档指针；在 `work_docs/MAINTENANCE.md` 增加 MNT-0012。
 - 验证：28 个详细 Step、总览和 progress 数量一致；11 个必需小节各出现 28 次；`git diff --check` 通过。运行时代码、migration 和依赖未修改。
-- Commit message/hash：`docs(plan): define v0.5 feedback evaluation roadmap` / 待提交后填写 hash。
+- Commit message/hash：`docs(plan): define v0.5 feedback evaluation roadmap` / `20a043e4d4f641201fc97cf56740980412ca22ef`。
 - 遗留问题：无架构待确认项；Context/Provider 追踪采用追加式 Event，决策已由用户确认。
 - 下一步：Step 0.1 — 审计 Event、重建、Context、评估与隐私基线；等待用户明确要求执行。

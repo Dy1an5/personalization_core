@@ -589,7 +589,7 @@ v0.4.0 已完成 ContextBundle；仓库有 append-only Event、Feature/Profile/C
 
 ### Commit
 
-`docs(plan): define v0.5 feedback evaluation roadmap`
+`docs(plan): define v0.5 feedback evaluation roadmap`（`20a043e4d4f641201fc97cf56740980412ca22ef`）
 
 ### 备注
 
