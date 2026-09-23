@@ -20,7 +20,16 @@ from .auth import Authenticator
 from .dependencies import ApiRuntime
 from .errors import install_exception_handlers
 from .models import MAX_BODY_BYTES
-from .routers import context, events, health, jobs, memories, profiles, subjects
+from .routers import (
+    context,
+    events,
+    feedback,
+    health,
+    jobs,
+    memories,
+    profiles,
+    subjects,
+)
 
 
 class RequestContextMiddleware:
@@ -150,4 +159,5 @@ def create_app(
     app.include_router(profiles.router, prefix="/v1")
     app.include_router(context.router, prefix="/v1")
     app.include_router(subjects.router, prefix="/v1")
+    app.include_router(feedback.router, prefix="/v1")
     return app

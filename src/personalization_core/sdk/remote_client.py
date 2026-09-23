@@ -35,9 +35,14 @@ from personalization_core.domain.context import (
     ContextRequest,
 )
 from personalization_core.domain.entities import EntityCreate
+from personalization_core.domain.feedback import FeedbackEventPayload
 from personalization_core.domain.memory import MemoryRecord
 from personalization_core.domain.profile import ProfileDiff, ProfileSnapshot
 from personalization_core.domain.subjects import Subject
+from personalization_core.domain.traces import (
+    ContextUsageTrace,
+    ProviderExecutionTrace,
+)
 from personalization_core.ports.memory_extractor import ConversationMessage
 from personalization_core.ports.purge_tokens import PurgeToken
 from personalization_core.ports.repositories import EventFilter, MemoryFilter, Page
@@ -681,6 +686,83 @@ class ContextRemoteOperations(_OperationGroup):
         )
 
 
+class FeedbackRemoteOperations(_OperationGroup):
+    async def record_feedback(
+        self,
+        subject_id: str,
+        payload: FeedbackEventPayload,
+        *,
+        request_id: str | None = None,
+    ) -> EventIngestionResult:
+        return await self._client._request(
+            "POST",
+            f"/subjects/{subject_id}/feedback",
+            json_body={"feedback": payload.model_dump(mode="json")},
+            request_id=request_id,
+            idempotency_key=payload.idempotency_key,
+            response_type=EventIngestionResult,
+            retryable=payload.idempotency_key is not None,
+        )
+
+    async def feedback_summary(
+        self,
+        subject_id: str,
+        *,
+        window_start: datetime,
+        window_end: datetime,
+        request_id: str | None = None,
+    ) -> dict[str, Any]:
+        params = {
+            "window_start": window_start.isoformat(),
+            "window_end": window_end.isoformat(),
+        }
+        return await self._client._request(
+            "GET",
+            f"/subjects/{subject_id}/feedback/summary",
+            params=params,
+            request_id=request_id,
+            response_type=dict[str, Any],
+        )
+
+
+class TraceRemoteOperations(_OperationGroup):
+    async def record_context_trace(
+        self,
+        subject_id: str,
+        trace: ContextUsageTrace,
+        *,
+        request_id: str | None = None,
+    ) -> EventIngestionResult:
+        key = f"trace.context_usage:{trace.trace_id}"
+        return await self._client._request(
+            "POST",
+            f"/subjects/{subject_id}/traces/context",
+            json_body={"trace": trace.model_dump(mode="json")},
+            request_id=request_id,
+            idempotency_key=key,
+            response_type=EventIngestionResult,
+            retryable=True,
+        )
+
+    async def record_provider_trace(
+        self,
+        subject_id: str,
+        trace: ProviderExecutionTrace,
+        *,
+        request_id: str | None = None,
+    ) -> EventIngestionResult:
+        key = f"trace.provider_execution:{trace.trace_id}"
+        return await self._client._request(
+            "POST",
+            f"/subjects/{subject_id}/traces/provider",
+            json_body={"trace": trace.model_dump(mode="json")},
+            request_id=request_id,
+            idempotency_key=key,
+            response_type=EventIngestionResult,
+            retryable=True,
+        )
+
+
 class SubjectRemoteOperations(_OperationGroup):
     async def issue_purge_token(
         self, subject_id: str, *, request_id: str | None = None
@@ -796,6 +878,8 @@ class AsyncPersonalizationClient:
         self.context = ContextRemoteOperations(self)
         self.preferences = PreferencesRemoteOperations(self)
         self.subjects = SubjectRemoteOperations(self)
+        self.feedback = FeedbackRemoteOperations(self)
+        self.traces = TraceRemoteOperations(self)
 
     def subject_ref(self, subject_id: str):
         from personalization_core.domain.identifiers import (

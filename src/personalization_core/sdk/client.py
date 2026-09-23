@@ -466,6 +466,8 @@ class PersonalizationClient:
             self.health = _SyncRemoteGroup(self, remote.health)
             self.preferences = _SyncRemoteGroup(self, remote.preferences)
             self.subjects = _SyncRemoteGroup(self, remote.subjects)
+            self.feedback = _SyncRemoteGroup(self, remote.feedback)
+            self.traces = _SyncRemoteGroup(self, remote.traces)
             return
 
         self.engine = engine

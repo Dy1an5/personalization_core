@@ -144,6 +144,109 @@
         "title": "ContextResolveRequest",
         "type": "object"
       },
+      "ContextTraceRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "trace": {
+            "$ref": "#/components/schemas/ContextUsageTrace"
+          }
+        },
+        "required": [
+          "trace"
+        ],
+        "title": "ContextTraceRequest",
+        "type": "object"
+      },
+      "ContextUsageTrace": {
+        "additionalProperties": false,
+        "description": "Which Memory / FeatureState / Evidence a build consumed, without bodies.",
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "bundle_digest": {
+            "title": "Bundle Digest",
+            "type": "string"
+          },
+          "context_algorithm_version": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Context Algorithm Version",
+            "type": "string"
+          },
+          "context_policy_version": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Context Policy Version",
+            "type": "string"
+          },
+          "evidence_ids": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Evidence Ids",
+            "type": "array"
+          },
+          "feature_state_keys": {
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Feature State Keys",
+            "type": "array"
+          },
+          "memory_ids": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Memory Ids",
+            "type": "array"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "schema_version": {
+            "const": "context-usage-trace-1.0",
+            "default": "context-usage-trace-1.0",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "section_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "maxLength": 100,
+              "minLength": 1
+            },
+            "title": "Section Counts",
+            "type": "object"
+          },
+          "trace_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Trace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "context_algorithm_version",
+          "context_policy_version",
+          "as_of",
+          "bundle_digest",
+          "occurred_at"
+        ],
+        "title": "ContextUsageTrace",
+        "type": "object"
+      },
       "ConversationMessage": {
         "additionalProperties": false,
         "properties": {
@@ -437,6 +540,225 @@
         ],
         "title": "EvidenceSourceType",
         "type": "string"
+      },
+      "FeedbackAssertion": {
+        "enum": [
+          "set",
+          "clear",
+          "affirm",
+          "negate"
+        ],
+        "title": "FeedbackAssertion",
+        "type": "string"
+      },
+      "FeedbackChange": {
+        "additionalProperties": false,
+        "description": "A structured, user-confirmed edit — never prose.\n\nPresent only on ``modified``/``corrected`` feedback and the sole path by which a\ncorrection may later project into an explicit Memory (Step 1.6).",
+        "properties": {
+          "assertion": {
+            "$ref": "#/components/schemas/FeedbackAssertion"
+          },
+          "polarity": {
+            "$ref": "#/components/schemas/Polarity",
+            "default": "unknown"
+          },
+          "slot_dimension": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Slot Dimension",
+            "type": "string"
+          },
+          "slot_value_key": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Slot Value Key",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "slot_dimension",
+          "slot_value_key",
+          "assertion"
+        ],
+        "title": "FeedbackChange",
+        "type": "object"
+      },
+      "FeedbackEventPayload": {
+        "additionalProperties": false,
+        "description": "Validated feedback fact, convertible to :class:`EventCreate`.\n\n``to_event_create`` fills the Event envelope; ``properties`` is the strict\npayload dump and therefore cannot smuggle arbitrary keys.",
+        "properties": {
+          "change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeedbackChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decision_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Id"
+          },
+          "feedback_kind": {
+            "$ref": "#/components/schemas/FeedbackKind"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
+          },
+          "metadata": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Metadata",
+            "type": "object"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "schema_version": {
+            "const": "feedback-1.0",
+            "default": "feedback-1.0",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "source": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "target_id": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Id"
+          },
+          "target_type": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Type"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "feedback_kind",
+          "source",
+          "occurred_at"
+        ],
+        "title": "FeedbackEventPayload",
+        "type": "object"
+      },
+      "FeedbackKind": {
+        "enum": [
+          "shown",
+          "accepted",
+          "rejected",
+          "skipped",
+          "modified",
+          "corrected"
+        ],
+        "title": "FeedbackKind",
+        "type": "string"
+      },
+      "FeedbackRequest": {
+        "additionalProperties": false,
+        "description": "Wraps the strict feedback domain payload; scope comes from auth, not body.",
+        "properties": {
+          "feedback": {
+            "$ref": "#/components/schemas/FeedbackEventPayload"
+          }
+        },
+        "required": [
+          "feedback"
+        ],
+        "title": "FeedbackRequest",
+        "type": "object"
       },
       "HTTPValidationError": {
         "properties": {
@@ -962,6 +1284,146 @@
         "title": "ProfileRefreshRequest",
         "type": "object"
       },
+      "ProviderExecutionTrace": {
+        "additionalProperties": false,
+        "description": "A caller-executed provider decision, summarized without any raw payloads.",
+        "properties": {
+          "context_trace_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Trace Id"
+          },
+          "decision_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Id"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "input_contract_version": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Input Contract Version",
+            "type": "string"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "provider_name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Provider Name",
+            "type": "string"
+          },
+          "provider_version": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Provider Version",
+            "type": "string"
+          },
+          "result_digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Digest"
+          },
+          "result_summary": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Result Summary",
+            "type": "object"
+          },
+          "schema_version": {
+            "const": "provider-execution-trace-1.0",
+            "default": "provider-execution-trace-1.0",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TraceStatus"
+          },
+          "trace_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Trace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "provider_name",
+          "provider_version",
+          "input_contract_version",
+          "status",
+          "occurred_at"
+        ],
+        "title": "ProviderExecutionTrace",
+        "type": "object"
+      },
+      "ProviderTraceRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "trace": {
+            "$ref": "#/components/schemas/ProviderExecutionTrace"
+          }
+        },
+        "required": [
+          "trace"
+        ],
+        "title": "ProviderTraceRequest",
+        "type": "object"
+      },
       "PurgeRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1025,6 +1487,15 @@
         "maxLength": 100,
         "minLength": 1,
         "title": "TenantId",
+        "type": "string"
+      },
+      "TraceStatus": {
+        "enum": [
+          "ok",
+          "error",
+          "skipped"
+        ],
+        "title": "TraceStatus",
         "type": "string"
       },
       "ValidationError": {
@@ -1511,6 +1982,116 @@
         "summary": "Ingest Batch",
         "tags": [
           "events"
+        ]
+      }
+    },
+    "/v1/subjects/{subject_id}/feedback": {
+      "post": {
+        "operationId": "record_feedback_v1_subjects__subject_id__feedback_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "title": "Subject Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record Feedback",
+        "tags": [
+          "feedback"
+        ]
+      }
+    },
+    "/v1/subjects/{subject_id}/feedback/summary": {
+      "get": {
+        "operationId": "feedback_summary_v1_subjects__subject_id__feedback_summary_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "title": "Subject Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "window_start",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "Window Start",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "window_end",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "Window End",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Feedback Summary",
+        "tags": [
+          "feedback"
         ]
       }
     },
@@ -2380,6 +2961,106 @@
         "summary": "Refresh Profile",
         "tags": [
           "profiles"
+        ]
+      }
+    },
+    "/v1/subjects/{subject_id}/traces/context": {
+      "post": {
+        "operationId": "record_context_trace_v1_subjects__subject_id__traces_context_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "title": "Subject Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContextTraceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record Context Trace",
+        "tags": [
+          "feedback"
+        ]
+      }
+    },
+    "/v1/subjects/{subject_id}/traces/provider": {
+      "post": {
+        "operationId": "record_provider_trace_v1_subjects__subject_id__traces_provider_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "title": "Subject Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderTraceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record Provider Trace",
+        "tags": [
+          "feedback"
         ]
       }
     },

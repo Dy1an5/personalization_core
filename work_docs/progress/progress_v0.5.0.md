@@ -8,10 +8,10 @@
 | --- | --- |
 | 当前版本 | v0.5.0 |
 | 主题 | 反馈、评估与可观测闭环 |
-| 计划进度 | 24/28 Step |
+| 计划进度 | 25/28 Step |
 | 当前 Phase | Phase 5：低置信度策略及公共入口 |
-| 当前 Step | Step 5.3 完成 |
-| 下一步 | Step 5.4 — 暴露 HTTP/Remote SDK 反馈和评估边界 |
+| 当前 Step | Step 5.4 完成 |
+| 下一步 | Step 5.5 — 验证完整反馈闭环、隐私和跨租户隔离 |
 | 计划文件 | work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md |
 | 开发基线 | v0.4.0 ContextBundle、append-only Event、Feature/Profile 重建、Subject export/purge 和通用 evaluation |
 | 工作区状态 | 本计划初始化时 `git status --short --branch --untracked-files=all` 为干净 |
@@ -68,7 +68,7 @@
 - [x] Step 5.1 定义低置信度处置策略及决策结果
 - [x] Step 5.2 将置信度门控接入 Context/推断交接边界
 - [x] Step 5.3 暴露反馈与追踪的 Python/Embedded API
-- [ ] Step 5.4 暴露 HTTP/Remote SDK 反馈和评估边界
+- [x] Step 5.4 暴露 HTTP/Remote SDK 反馈和评估边界
 - [ ] Step 5.5 验证完整反馈闭环、隐私和跨租户隔离
 
 ### Phase 6：文档与发布门禁
@@ -473,6 +473,26 @@
   - `uv run pytest -q tests/contract/test_v050_public_api.py tests/contract/test_v050_embedded_sdk.py tests/contract/test_public_api_freeze.py` → 18 passed。
   - `-m "unit or contract or e2e"` → 1422 passed, 122 deselected。
   - `ruff format --check`/`ruff check src tests` 通过；`pyright src/personalization_core/sdk src/personalization_core/public.py` → 0 errors；`git diff --check` 通过。
-- Commit message/hash：`feat(sdk): expose feedback and trace methods` / 见下方记录。
+- Commit message/hash：`feat(sdk): expose feedback and trace methods` / 短 hash `1ae9373`。
 - 遗留问题：无。remote HTTP/Remote SDK 边界在 Step 5.4。
 - 下一步：Step 5.4 — 暴露 HTTP/Remote SDK 反馈和评估边界。
+
+### Step 5.4 — 暴露 HTTP/Remote SDK 反馈和评估边界（2026-09-23）
+
+- 实际操作：以兼容新增 HTTP 路由与 Remote SDK 方法暴露 feedback 写入、context/provider trace 写入和授权 feedback 汇总查询；认证主体仍是 scope 唯一来源，输入拒绝未知字段，错误码复用既有映射，Remote 序列化与 Embedded domain DTO 等价，评估 endpoint 只返回聚合不返回原始 properties；`PUBLIC_API_VERSION`/包版本/CHANGELOG 均未动（不擅自升版本）。
+- 涉及文件及作用：
+  - `api/models.py`：新增严格包装模型 `FeedbackRequest{feedback: FeedbackEventPayload}`、`ContextTraceRequest{trace}`、`ProviderTraceRequest{trace}`，各带 `to_domain()`；scope 不进 body，未知字段经 `ApiModel`(extra=forbid) 拒绝。
+  - 新增 `api/routers/feedback.py`：`POST /subjects/{id}/feedback`、`/traces/context`、`/traces/provider`（created→201 / replayed→200）与 `GET /subjects/{id}/feedback/summary`（`Annotated[datetime, Query(...)]` 必填窗口，`_aware` 拒绝 naive、end<=start 拒绝，`OnlineEvaluationService` 走授权 scope）；`_summary_payload` 仅暴露 counts/rates/exposures 等聚合，**不返回 Event properties**；不开放无认证 trace 读取。
+  - `api/app.py`：导入并 `include_router(feedback.router, prefix="/v1")`。
+  - `sdk/remote_client.py`：新增 `FeedbackRemoteOperations`（record_feedback POST，`Idempotency-Key` 取自 payload、有 key 才 retryable；feedback_summary GET 返回 dict）与 `TraceRemoteOperations`（record_context/provider_trace，`Idempotency-Key` 为 `<event_type>:<trace_id>`，retryable）；`AsyncPersonalizationClient.__init__` 注册 `self.feedback`/`self.traces`；修正 import 序（traces 归位到 subjects 之后）。
+  - `sdk/client.py`：remote 分支 `_SyncRemoteGroup(self, remote.feedback)`/`remote.traces`。
+  - `docs/openapi-0.4.0.json`、`tests/contract/api/openapi.json`：以 `_current_openapi()` 同构脚本重算，snapshot 纯增（+4 路径 +FeedbackRequest/ContextTraceRequest/ProviderTraceRequest/FeedbackEventPayload/FeedbackChange/FeedbackKind/ContextUsageTrace/ProviderExecutionTrace/TraceStatus/FeedbackAssertion schema，0 删除；`ensure_ascii=False` 保中文原样）。
+  - 新增 `tests/contract/api/test_v050_feedback_api.py`（created/replayed、401/403、未知字段/未知顶层字段 400、trace 引用未知 400 与在 scope 201、context trace replay、provider trace 及 error 无 error_code 400、summary 404、窗口 400、跨 subject scope 隔离且计数互不可见、summary 不含 properties/字段集固定）、`tests/contract/test_v050_remote_sdk.py`（record_feedback 路径/头/体与 Embedded DTO round-trip、无 key 时不发 Idempotency-Key、summary GET params、context/provider trace scoped key、4 路径存在于 OpenAPI、sync remote wrapper）。
+- 验证命令与结果：
+  - `uv run pytest -q tests/contract/api/test_v050_feedback_api.py tests/contract/test_v050_remote_sdk.py tests/contract/test_openapi_compatibility.py` → 22 passed（含 OpenAPI baseline 无破坏性删除、v040 snapshot 与当前 app 一致）。
+  - 加跑 embedded/public/remote SDK contract → 46 passed。
+  - `-m "unit or contract"` → 1418 passed, 146 deselected（SQLite in-memory contract 收尾出现 aiosqlite 线程 “Event loop is closed” teardown warning，非失败）。
+  - `ruff format`/`ruff check src tests` 通过；`pyright`（全量）→ 0 errors；`git diff --check` 通过。
+- Commit message/hash：`feat(api): expose feedback and trace endpoints` / 见下方记录。
+- 遗留问题：无。真实 SQLite/HTTP E2E 与跨租户隐私矩阵在 Step 5.5；Release smoke/全量提升权限复核在 Step 6.2。
+- 下一步：Step 5.5 — 验证完整反馈闭环、隐私和跨租户隔离。

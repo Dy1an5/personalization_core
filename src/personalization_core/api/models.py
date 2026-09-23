@@ -29,7 +29,12 @@ from personalization_core.domain.enums import (
 )
 from personalization_core.domain.events import EventCreate
 from personalization_core.domain.evidence import EvidenceCreate
+from personalization_core.domain.feedback import FeedbackEventPayload
 from personalization_core.domain.memory import PreferenceTarget
+from personalization_core.domain.traces import (
+    ContextUsageTrace,
+    ProviderExecutionTrace,
+)
 from personalization_core.domain.types import JsonValue
 from personalization_core.ports.memory_extractor import ConversationMessage
 
@@ -194,6 +199,29 @@ class ContextResolveRequest(ApiModel):
     def to_domain(self, subject: Any) -> ContextRequest:
         payload = self.model_dump(exclude_none=True)
         return ContextRequest.model_validate({"subject": subject, **payload})
+
+
+class FeedbackRequest(ApiModel):
+    """Wraps the strict feedback domain payload; scope comes from auth, not body."""
+
+    feedback: FeedbackEventPayload
+
+    def to_domain(self) -> FeedbackEventPayload:
+        return self.feedback
+
+
+class ContextTraceRequest(ApiModel):
+    trace: ContextUsageTrace
+
+    def to_domain(self) -> ContextUsageTrace:
+        return self.trace
+
+
+class ProviderTraceRequest(ApiModel):
+    trace: ProviderExecutionTrace
+
+    def to_domain(self) -> ProviderExecutionTrace:
+        return self.trace
 
 
 class PurgeRequest(ApiModel):
