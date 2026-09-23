@@ -8,10 +8,10 @@
 | --- | --- |
 | 当前版本 | v0.5.0 |
 | 主题 | 反馈、评估与可观测闭环 |
-| 计划进度 | 1/28 Step |
-| 当前 Phase | Phase 0：基线审计与契约冻结 |
-| 当前 Step | Step 0.1 完成 |
-| 下一步 | Step 0.2 — 冻结反馈、追踪、重放与低置信度契约 |
+| 计划进度 | 2/28 Step |
+| 当前 Phase | Phase 1：反馈事实与可观测追踪 |
+| 当前 Step | Step 0.1、0.2 完成（Phase 0 完成） |
+| 下一步 | Step 1.1 — 定义反馈 Event 结构和分类 |
 | 计划文件 | work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md |
 | 开发基线 | v0.4.0 ContextBundle、append-only Event、Feature/Profile 重建、Subject export/purge 和通用 evaluation |
 | 工作区状态 | 本计划初始化时 `git status --short --branch --untracked-files=all` 为干净 |
@@ -30,7 +30,7 @@
 ### Phase 0：基线审计与契约冻结
 
 - [x] Step 0.1 审计 Event、重建、Context、评估与隐私基线
-- [ ] Step 0.2 冻结反馈、追踪、重放与低置信度契约
+- [x] Step 0.2 冻结反馈、追踪、重放与低置信度契约
 
 ### Phase 1：反馈事实与可观测追踪
 
@@ -98,6 +98,21 @@
   - 抽样核实（`ports/repositories.py` `EventFilter`、`sqlalchemy_models.py` `properties JSONType`、`repositories.py:1147` `replace_states` delete+upsert、`migrations/versions/` head `0006`）：与审计一致。
   - 只读基线测试 `env UV_NO_SYNC=1 uv run pytest -q tests/unit/domain/test_event_idempotency.py tests/unit/domain/test_event_json_stability.py` → 58 passed（无运行时代码改动，行为不变）。
   - `git diff --check` → 通过（exit 0）。
-- Commit message/hash：`docs(plan): audit v0.5 implementation baseline` / 见下方记录。
+- Commit message/hash：`docs(plan): audit v0.5 implementation baseline` / `9377bcb1e383572e20c500672f348926e4577de9`。
 - 遗留问题：§8 列出 10 条非阻塞限制（EventFilter 查询能力、列宽上限、FeatureState 无历史版本、Context 单版本、非确定性来源、audit 按键名脱敏、无单事件删除、export 内存物化、evaluation 集合非插件式、公共面冻结），全部在 Step 0.2 契约冻结时消化，无需换架构。
 - 下一步：Step 0.2 — 冻结反馈、追踪、重放与低置信度契约（新增 `docs/feedback-contract-v0.5.md`）。
+
+### Step 0.2 — 冻结反馈、追踪、重放与低置信度契约（2026-09-23）
+
+- 实际操作：把计划 §2/§6 的原则落成具体、可实现、隐私受限的事件契约文档；**未修改任何运行时代码、DTO、API、数据库、migration、依赖或既有 Event 公共 schema**。
+- 涉及文件及作用：
+  - 新增 `docs/feedback-contract-v0.5.md`：冻结 9 条不变量（Event-only、scope 注入、不回写派生、零正文、版本+证据、非破坏重放默认、三类评估分离、低置信度仅建议、零 migration）；Event type/schema_version 命名表（`feedback.recorded`/`trace.context_usage`/`trace.provider_execution`，全部 ≤100 列宽）；幂等与 trace_id/decision_id 关联与派生键规则；`FeedbackKind` 6 值与 `FeedbackEventPayload`/`change` 字段表；`ContextUsageTrace`/`ProviderExecutionTrace` 允许/禁止字段表与 canonical digest 规范；§6 冻结大小上限（properties≤8KiB、各 id 列表≤100、digest 64hex、value≤512、metadata≤16 键、无正文）；时间语义；`ReplayRequest`/`ReplayReport` 与 dry-run 不覆盖保证（隔离 UoW + 不 commit + 抑制 replace_states/ProcessingRun 预提交）；三类评估数据来源边界；低置信度 5 值处置语义与固定 gate 顺序；export/purge 覆盖；3 段可解析示例；§13 兼容性（不 bump 版本、migration head 仍 `0006`）。
+  - `work_docs/progress/progress_v0.5.0.md`：Step 0.2 置 `[x]`，状态表推进 2/28、Phase 0 完成、下一步 Step 1.1。
+- 验证命令与结果：
+  - JSON 代码块校验：3 段 `json` 块全部 `json.loads` 通过。
+  - Markdown 链接/表格校验：无失效相对链接；4 处表格内反引号枚举已转义为 `\|`，复检“表格内未转义竖线”=0。
+  - `git diff --check` → 通过（clean）。
+  - 只读，无运行时代码改动，故无需重跑测试套件。
+- Commit message/hash：`docs(feedback): freeze v0.5 event contracts` / 见下方记录。
+- 遗留问题：无未决契约项；§8 基线限制已在对应小节给出冻结处理（EventFilter 读取用 occurred_at、无历史 FeatureState 精确重放列为“不可精确重放”、Context 单 policy 版本返回不可重放原因）。无需新增表/migration。
+- 下一步：Step 1.1 — 定义反馈 Event 结构和分类（新增 `domain/feedback.py` + `tests/unit/domain/test_feedback.py`）。
