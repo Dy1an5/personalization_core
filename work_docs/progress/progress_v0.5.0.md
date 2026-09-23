@@ -8,10 +8,10 @@
 | --- | --- |
 | 当前版本 | v0.5.0 |
 | 主题 | 反馈、评估与可观测闭环 |
-| 计划进度 | 25/28 Step |
-| 当前 Phase | Phase 5：低置信度策略及公共入口 |
-| 当前 Step | Step 5.4 完成 |
-| 下一步 | Step 5.5 — 验证完整反馈闭环、隐私和跨租户隔离 |
+| 计划进度 | 26/28 Step |
+| 当前 Phase | Phase 6：文档与发布门禁 |
+| 当前 Step | Step 5.5 完成 |
+| 下一步 | Step 6.1 — 完成反馈、追踪、重放和评测文档 |
 | 计划文件 | work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md |
 | 开发基线 | v0.4.0 ContextBundle、append-only Event、Feature/Profile 重建、Subject export/purge 和通用 evaluation |
 | 工作区状态 | 本计划初始化时 `git status --short --branch --untracked-files=all` 为干净 |
@@ -69,7 +69,7 @@
 - [x] Step 5.2 将置信度门控接入 Context/推断交接边界
 - [x] Step 5.3 暴露反馈与追踪的 Python/Embedded API
 - [x] Step 5.4 暴露 HTTP/Remote SDK 反馈和评估边界
-- [ ] Step 5.5 验证完整反馈闭环、隐私和跨租户隔离
+- [x] Step 5.5 验证完整反馈闭环、隐私和跨租户隔离
 
 ### Phase 6：文档与发布门禁
 
@@ -493,6 +493,22 @@
   - 加跑 embedded/public/remote SDK contract → 46 passed。
   - `-m "unit or contract"` → 1418 passed, 146 deselected（SQLite in-memory contract 收尾出现 aiosqlite 线程 “Event loop is closed” teardown warning，非失败）。
   - `ruff format`/`ruff check src tests` 通过；`pyright`（全量）→ 0 errors；`git diff --check` 通过。
-- Commit message/hash：`feat(api): expose feedback and trace endpoints` / 见下方记录。
+- Commit message/hash：`feat(api): expose feedback and trace endpoints` / 短 hash `a4307e8`。
 - 遗留问题：无。真实 SQLite/HTTP E2E 与跨租户隐私矩阵在 Step 5.5；Release smoke/全量提升权限复核在 Step 6.2。
 - 下一步：Step 5.5 — 验证完整反馈闭环、隐私和跨租户隔离。
+
+### Step 5.5 — 验证完整反馈闭环、隐私和跨租户隔离（2026-09-23）
+
+- 实际操作：**仅新增测试**，未改动任何运行时代码/DTO/API/migration/依赖（Step 5.5 若暴露缺陷才改闭环模块，实测未发现缺陷）。用两条端到端链路把 v0.5 闭环钉死：单 Subject 固定时间线跑通 Event→Feature→Profile→Context→调用方 trace（含可解释 error/skip）→用户 feedback（shown/accepted 仅计数、explicit correction 经 Step 1.6 生成 Event-backed Evidence+显式 Memory）→再次 Profile/Context 重建体现纠正→确定性非破坏重放→授权线上汇总→export→purge；四 scope（tenant-a/default、tenant-a/other-ns、tenant-a/default 第二主体、tenant-b/default）系统性矩阵核验每条读路径只见授权 scope 且互不可见。
+- 涉及文件及作用：
+  - 新增 `tests/e2e/test_v050_feedback_loop.py`（`test_closed_loop_correction_reaches_replay_eval_export_purge`：纠正进入后续 context explicit_preferences、feedback 仅计数不建 Memory、replay 两次 digest 相等且 dry-run 后 profile version 不变、线上汇总计数正确、report/summary dump 不含 slot 正文、export 三类事件齐全且含 evidence、purge 后 summary/memories/export 全 `SubjectNotFoundError`；`test_feedback_and_trace_reads_are_bounded_to_their_subject`：他主体看不到 owner 的 feedback/trace，且用 owner 的 trace event id 报 `InvalidArgumentError`）。
+  - 新增 `tests/integration/sqlite/test_v050_privacy_matrix.py`（`test_every_read_path_is_limited_to_its_own_scope`：online/context/replay/export 逐路径 scope 限定，context 每个 hit/recent state 的 subject 恒等、replay `event_count==5`（非 20）且各 digest 唯一、export 事件 id 两两不相交且无跨 scope sentinel、跨 scope 与缺失 trace 引用报同一 “trace reference is not available” 不泄露存在性；`test_purge_is_scope_bounded_and_leaves_bodyless_audit`：purge 一个 scope 后其余三个 feedback/trace/export 完好、剩余事件数 15、purge 审计不含正文）。
+- 关键结论：完整闭环符合边界——原始 Event 是事实、feedback/trace 为追加式 Event、纠正经既有治理成显式 Memory 影响重建、replay/eval/export/purge 严格按 `(tenant, namespace, subject)` 隔离、报告与审计无正文、Provider error/skip 可单独追溯；migration 未变。
+- 验证命令与结果：
+  - `uv run pytest -q tests/e2e/test_v050_feedback_loop.py tests/integration/sqlite/test_v050_privacy_matrix.py` → 4 passed（SQLite 在普通环境即通过，未触发 AGENTS 沙盒超时）。
+  - 叠加既有闭环相关 e2e/integration（replay lifecycle、feedback_trace_privacy、feedback_projection、online_evaluation、trace_events）→ 16 passed。
+  - `-m "unit or contract or e2e"` → 1444 passed, 124 deselected（aiosqlite 线程收尾 “Event loop is closed” warning 非失败）。
+  - `ruff format`/`ruff check src tests` 通过；`pyright`（全量）→ 0 errors；`git diff --check` 通过。
+- Commit message/hash：`test(e2e): verify v0.5 feedback loop and privacy` / 见下方记录。
+- 遗留问题：无。Phase 6 文档与发布门禁待办（Step 6.1/6.2）。
+- 下一步：Step 6.1 — 完成反馈、追踪、重放和评测文档。
