@@ -252,8 +252,127 @@ class ContextBaselineCase(_EvaluationModel):
         return self
 
 
+class FeatureExtractionCase(_EvaluationModel):
+    """Extracted feature coordinates: expected vs observed, for P/R/F1."""
+
+    case_id: NonEmptyString
+    expected_feature_keys: list[NonEmptyString] = Field(min_length=1)
+    observed_feature_keys: list[NonEmptyString] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_keys(self) -> Self:
+        _require_unique(self.expected_feature_keys, "expected_feature_keys")
+        _require_unique(self.observed_feature_keys, "observed_feature_keys")
+        return self
+
+
+class PreferenceLabel(_EvaluationModel):
+    dimension: NonEmptyString
+    value_key: NonEmptyString
+    polarity: NonEmptyString
+    value: NonEmptyString | None = None
+
+    @property
+    def coordinate(self) -> str:
+        return f"{self.dimension}:{self.value_key}"
+
+
+def _empty_preference_labels() -> list[PreferenceLabel]:
+    return []
+
+
+class PreferenceInferenceCase(_EvaluationModel):
+    """Inferred preferences matched on coordinate AND polarity/value."""
+
+    case_id: NonEmptyString
+    expected: list[PreferenceLabel] = Field(default_factory=_empty_preference_labels)
+    observed: list[PreferenceLabel] = Field(default_factory=_empty_preference_labels)
+
+    @model_validator(mode="after")
+    def validate_case(self) -> Self:
+        _require_unique([item.coordinate for item in self.expected], "expected coords")
+        _require_unique([item.coordinate for item in self.observed], "observed coords")
+        if not self.expected and not self.observed:
+            raise ValueError(
+                "preference inference case must contain at least one label"
+            )
+        return self
+
+
+class EvidenceCoverageCase(_EvaluationModel):
+    """Coverage of required evidence references; the denominator is expected."""
+
+    case_id: NonEmptyString
+    expected_evidence: list[NonEmptyString] = Field(min_length=1)
+    covered_evidence: list[NonEmptyString] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_case(self) -> Self:
+        _require_unique(self.expected_evidence, "expected_evidence")
+        _require_unique(self.covered_evidence, "covered_evidence")
+        return self
+
+
+class CalibrationLabelCase(_EvaluationModel):
+    """A single probabilistic confidence with a binary correctness label."""
+
+    case_id: NonEmptyString
+    confidence: float = Field(ge=0.0, le=1.0, allow_inf_nan=False)
+    correct: bool
+
+
+class RelevanceLabel(_EvaluationModel):
+    item_id: NonEmptyString
+    relevance: int = Field(ge=0, strict=True)
+
+
+def _empty_relevance() -> list[RelevanceLabel]:
+    return []
+
+
+class ContextQualityCase(_EvaluationModel):
+    """Ranked Context items with graded relevance, constraints and conflicts.
+
+    Every string is an item id, a selector/constraint label, or a coordinate; no
+    case may carry user text or candidate bodies.
+    """
+
+    case_id: NonEmptyString
+    ranked: list[RelevanceLabel] = Field(default_factory=_empty_relevance)
+    required_constraints: list[NonEmptyString] = Field(default_factory=list)
+    forbidden_constraints: list[NonEmptyString] = Field(default_factory=list)
+    retained_constraints: list[NonEmptyString] = Field(default_factory=list)
+    violated_constraints: list[NonEmptyString] = Field(default_factory=list)
+    expected_conflicts: list[NonEmptyString] = Field(default_factory=list)
+    surfaced_conflicts: list[NonEmptyString] = Field(default_factory=list)
+    relevant_item_count: int = Field(ge=1, strict=True)
+    estimated_tokens: int = Field(ge=1, strict=True)
+
+    @model_validator(mode="after")
+    def validate_case(self) -> Self:
+        _require_unique([item.item_id for item in self.ranked], "ranked item_id")
+        for field_name in (
+            "required_constraints",
+            "forbidden_constraints",
+            "retained_constraints",
+            "violated_constraints",
+            "expected_conflicts",
+            "surfaced_conflicts",
+        ):
+            _require_unique(getattr(self, field_name), field_name)
+        if not set(self.violated_constraints).issubset(
+            set(self.required_constraints) | set(self.forbidden_constraints)
+        ):
+            raise ValueError("violated_constraints must reference known constraints")
+        return self
+
+
 class EvaluationDataset(_EvaluationModel):
+    dataset_name: NonEmptyString = "evaluation"
     dataset_version: NonEmptyString = "legacy-1"
+    domain: NonEmptyString = "generic"
+    task: NonEmptyString = "mixed"
+    contract_version: NonEmptyString = "evaluation-1"
     pipeline_version: NonEmptyString = "unspecified"
     context_algorithm_version: NonEmptyString = "unspecified"
     context_policy_version: NonEmptyString = "unspecified"
@@ -290,6 +409,21 @@ class EvaluationDataset(_EvaluationModel):
     context_baseline: list[ContextBaselineCase] = Field(
         default_factory=list[ContextBaselineCase]
     )
+    feature_extraction: list[FeatureExtractionCase] = Field(
+        default_factory=list[FeatureExtractionCase]
+    )
+    preference_inference: list[PreferenceInferenceCase] = Field(
+        default_factory=list[PreferenceInferenceCase]
+    )
+    evidence_coverage: list[EvidenceCoverageCase] = Field(
+        default_factory=list[EvidenceCoverageCase]
+    )
+    calibration_labels: list[CalibrationLabelCase] = Field(
+        default_factory=list[CalibrationLabelCase]
+    )
+    context_quality: list[ContextQualityCase] = Field(
+        default_factory=list[ContextQualityCase]
+    )
 
     @model_validator(mode="after")
     def validate_case_ids(self) -> Self:
@@ -302,6 +436,11 @@ class EvaluationDataset(_EvaluationModel):
             "tenant_isolation": self.tenant_isolation,
             "provider_failures": self.provider_failures,
             "context_baseline": self.context_baseline,
+            "feature_extraction": self.feature_extraction,
+            "preference_inference": self.preference_inference,
+            "evidence_coverage": self.evidence_coverage,
+            "calibration_labels": self.calibration_labels,
+            "context_quality": self.context_quality,
         }
         for name, cases in collections.items():
             _require_unique([case.case_id for case in cases], f"{name} case_id")
@@ -320,6 +459,11 @@ class EvaluationDataset(_EvaluationModel):
                 self.provider_failures,
                 self.inference_baseline,
                 self.context_baseline,
+                self.feature_extraction,
+                self.preference_inference,
+                self.evidence_coverage,
+                self.calibration_labels,
+                self.context_quality,
             )
         ):
             raise ValueError("evaluation dataset must contain at least one case")
@@ -362,6 +506,9 @@ class CalibrationBin(_EvaluationModel):
 class EvaluationReport(_EvaluationModel):
     dataset_name: NonEmptyString = "evaluation"
     dataset_version: NonEmptyString = "legacy-1"
+    domain: NonEmptyString = "generic"
+    task: NonEmptyString = "mixed"
+    contract_version: NonEmptyString = "evaluation-1"
     pipeline_version: NonEmptyString = "unspecified"
     context_algorithm_version: NonEmptyString = "unspecified"
     context_policy_version: NonEmptyString = "unspecified"
@@ -392,18 +539,25 @@ class EvaluationReport(_EvaluationModel):
 
 
 __all__ = [
+    "CalibrationLabelCase",
     "ConflictCase",
     "CalibrationBin",
     "ConstraintRetentionCase",
     "ContextBaselineCase",
+    "ContextQualityCase",
+    "EvidenceCoverageCase",
     "EvaluationDataset",
     "EvaluationReport",
+    "FeatureExtractionCase",
     "InferenceBaselineCase",
     "MemoryExtractionCase",
     "MetricResult",
+    "PreferenceInferenceCase",
+    "PreferenceLabel",
     "ProfileCase",
     "ProfilePreference",
     "ProviderFailureCase",
+    "RelevanceLabel",
     "RetrievalCase",
     "TenantIsolationCase",
 ]

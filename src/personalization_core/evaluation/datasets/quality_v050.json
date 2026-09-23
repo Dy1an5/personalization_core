@@ -1,0 +1,62 @@
+{
+  "dataset_name": "generic-quality",
+  "dataset_version": "v0.5.0-quality-1",
+  "domain": "generic",
+  "task": "mixed",
+  "contract_version": "evaluation-1",
+  "pipeline_version": "default@0.3.0",
+  "context_policy_version": "context-policy-2.0",
+  "token_estimator_name": "utf8-char-approx",
+  "token_estimator_version": "1.0",
+  "feature_extraction": [
+    {
+      "case_id": "feat-01",
+      "expected_feature_keys": ["topic:cooking", "topic:travel"],
+      "observed_feature_keys": ["topic:cooking", "topic:tech"]
+    }
+  ],
+  "preference_inference": [
+    {
+      "case_id": "pref-01",
+      "expected": [
+        {"dimension": "topic", "value_key": "cooking", "polarity": "positive"},
+        {"dimension": "topic", "value_key": "tech", "polarity": "negative"}
+      ],
+      "observed": [
+        {"dimension": "topic", "value_key": "cooking", "polarity": "positive"},
+        {"dimension": "topic", "value_key": "tech", "polarity": "positive"}
+      ]
+    }
+  ],
+  "evidence_coverage": [
+    {
+      "case_id": "cov-01",
+      "expected_evidence": ["slot:cooking", "slot:travel", "slot:tech"],
+      "covered_evidence": ["slot:cooking", "slot:tech"]
+    }
+  ],
+  "calibration_labels": [
+    {"case_id": "cal-01", "confidence": 0.9, "correct": true},
+    {"case_id": "cal-02", "confidence": 0.8, "correct": false},
+    {"case_id": "cal-03", "confidence": 0.2, "correct": false},
+    {"case_id": "cal-04", "confidence": 0.1, "correct": true}
+  ],
+  "context_quality": [
+    {
+      "case_id": "qual-01",
+      "ranked": [
+        {"item_id": "item-a", "relevance": 3},
+        {"item_id": "item-b", "relevance": 2},
+        {"item_id": "item-c", "relevance": 0}
+      ],
+      "required_constraints": ["constraint:no-spoilers"],
+      "forbidden_constraints": ["constraint:explicit"],
+      "retained_constraints": ["constraint:no-spoilers"],
+      "violated_constraints": [],
+      "expected_conflicts": ["conflict:topic-a"],
+      "surfaced_conflicts": ["conflict:topic-a"],
+      "relevant_item_count": 2,
+      "estimated_tokens": 120
+    }
+  ]
+}

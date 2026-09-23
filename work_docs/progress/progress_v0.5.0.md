@@ -8,10 +8,10 @@
 | --- | --- |
 | 当前版本 | v0.5.0 |
 | 主题 | 反馈、评估与可观测闭环 |
-| 计划进度 | 12/28 Step |
+| 计划进度 | 13/28 Step |
 | 当前 Phase | Phase 3：通用离线评测和指标 |
-| 当前 Step | Step 2.4 完成（Phase 2 完成） |
-| 下一步 | Step 3.1 — 定义领域无关评测 case 与数据集元数据 |
+| 当前 Step | Step 3.1 完成 |
+| 下一步 | Step 3.2 — 实现 Feature 提取、偏好准确率和证据覆盖率指标 |
 | 计划文件 | work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md |
 | 开发基线 | v0.4.0 ContextBundle、append-only Event、Feature/Profile 重建、Subject export/purge 和通用 evaluation |
 | 工作区状态 | 本计划初始化时 `git status --short --branch --untracked-files=all` 为干净 |
@@ -50,7 +50,7 @@
 
 ### Phase 3：通用离线评测和指标
 
-- [ ] Step 3.1 定义领域无关评测 case 与数据集元数据
+- [x] Step 3.1 定义领域无关评测 case 与数据集元数据
 - [ ] Step 3.2 实现 Feature 提取、偏好准确率和证据覆盖率指标
 - [ ] Step 3.3 实现置信度校准指标及分桶报告
 - [ ] Step 3.4 实现 Context 相关性、约束、冲突和 token 效率指标
@@ -279,6 +279,22 @@
 - 验证命令与结果：
   - `uv run pytest -q tests/e2e/test_v050_replay_lifecycle.py` → 4 passed；`tests/e2e` 全目录 → 24 passed。
   - `ruff format --check`/`ruff check src tests` 通过；`pyright` 该测试 → 0 errors；`git diff --check` 通过。
-- Commit message/hash：`test(replay): verify isolated end to end replay` / 见下方记录。
+- Commit message/hash：`test(replay): verify isolated end to end replay` / `93419c25e78ce5ff41e359414f2a82924da30c59`。
 - 遗留问题：无。多维度 `request.dimensions` 目前仅单维下推（记录于此，需要时在评测/发布阶段扩展），其余重放边界均由矩阵覆盖。
 - 下一步：Phase 3 Step 3.1 — 定义领域无关评测 case 与数据集元数据。
+
+### Step 3.1 — 定义领域无关评测 case 与数据集元数据（2026-09-23）
+
+- 实际操作：把 `EvaluationDataset` 扩展为版本化、多任务、领域中立格式；不实现指标公式/Provider 调用/CLI（3.2-3.5）。
+- 涉及文件及作用：
+  - `src/personalization_core/evaluation/models.py`：新增严格 typed case `FeatureExtractionCase`（expected/observed feature keys，去重）、`PreferenceLabel`+`PreferenceInferenceCase`（坐标+polarity+value 匹配，非空校验）、`EvidenceCoverageCase`（expected 非空、covered 去重）、`CalibrationLabelCase`（confidence∈[0,1]、strict、correct）、`RelevanceLabel`+`ContextQualityCase`（graded 排序、required/forbidden/retained/violated constraints、expected/surfaced conflicts、violated⊆known、relevant_item_count/estimated_tokens≥1）；`EvaluationDataset` 新增可选 metadata 字段 `dataset_name/domain/task/contract_version`（默认值，向后兼容）与 5 个默认空 collection；`validate_case_ids` 覆盖新集合且跨集合 case_id 唯一；`EvaluationReport` 同步 `domain/task/contract_version`。三处 model_validator 更名 `validate`→`validate_case`（避免与 `BaseModel.validate` 冲突）。
+  - `evaluation/__init__.py`：导出 9 个新公共名。
+  - 新增 `evaluation/datasets/quality_v050.json`：领域中立样例（generic topic/cooking/travel 标签、无正文/身份/bilibili/adapter 词），覆盖全部 5 类新任务。
+  - 新增 `tests/unit/evaluation/test_v050_models.py`：新 dataset 解析、旧 dataset 向后兼容、无领域词、各 case 去重/边界/strict/额外字段/未知 violated 拒绝、dataset 非空、跨集合 case_id 唯一。
+- 验证命令与结果：
+  - `uv run pytest -q tests/unit/evaluation/test_v050_models.py tests/evaluation` → 34 passed, 1 skipped（skip 为外部 Provider opt-in）。
+  - `-m "unit or contract"` → 1301 passed, 145 deselected。
+  - `ruff format --check`/`ruff check src tests` 通过；`pyright src/personalization_core/evaluation tests/unit/evaluation/test_v050_models.py` → 0 errors；`git diff --check` 通过。
+- Commit message/hash：`feat(evaluation): add domain neutral dataset cases` / 见下方记录。
+- 遗留问题：新 collection 尚无 metric/runner 分支（Step 3.2-3.5 接入）；`run_evaluation` 暂不消费这些 case，样例 dataset 仅用于 schema 校验，不作为可运行报告。
+- 下一步：Step 3.2 — 实现 Feature 提取、偏好准确率和证据覆盖率指标。
