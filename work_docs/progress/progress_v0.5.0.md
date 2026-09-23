@@ -8,10 +8,10 @@
 | --- | --- |
 | 当前版本 | v0.5.0 |
 | 主题 | 反馈、评估与可观测闭环 |
-| 计划进度 | 20/28 Step |
-| 当前 Phase | Phase 4：Provider 对比与线上反馈评测 |
-| 当前 Step | Step 4.3 完成 |
-| 下一步 | Step 4.4 — 实现线上反馈指标查询与租户隔离 |
+| 计划进度 | 21/28 Step |
+| 当前 Phase | Phase 5：低置信度策略及公共入口 |
+| 当前 Step | Step 4.4 完成（Phase 4 完成） |
+| 下一步 | Step 5.1 — 定义低置信度处置策略及决策结果 |
 | 计划文件 | work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md |
 | 开发基线 | v0.4.0 ContextBundle、append-only Event、Feature/Profile 重建、Subject export/purge 和通用 evaluation |
 | 工作区状态 | 本计划初始化时 `git status --short --branch --untracked-files=all` 为干净 |
@@ -61,7 +61,7 @@
 - [x] Step 4.1 定义 Provider 对比输入、运行记录与公平比较规则
 - [x] Step 4.2 实现不绑定厂商的 Provider 对比评测执行器
 - [x] Step 4.3 定义线上反馈评测窗口和聚合指标
-- [ ] Step 4.4 实现线上反馈指标查询与租户隔离
+- [x] Step 4.4 实现线上反馈指标查询与租户隔离
 
 ### Phase 5：低置信度策略及公共入口
 
@@ -408,6 +408,21 @@
   - `uv run pytest -q tests/unit/evaluation/test_v050_online_metrics.py` → 8 passed。
   - `-m "unit or contract"` → 1352 passed, 145 deselected。
   - `ruff format --check`/`ruff check src tests` 通过；`pyright`（evaluation + 测试）→ 0 errors；`git diff --check` 通过。
-- Commit message/hash：`feat(evaluation): define online feedback metrics` / 见下方记录。
+- Commit message/hash：`feat(evaluation): define online feedback metrics` / 短 hash `ca6990c`。
 - 遗留问题：无。Event 流查询实现（授权 scope/时间窗、schema 版本校验、租户隔离）在 Step 4.4。
 - 下一步：Step 4.4 — 实现线上反馈指标查询与租户隔离。
+
+### Step 4.4 — 实现线上反馈指标查询与租户隔离（2026-09-23）
+
+- 实际操作：新增应用服务，从 Event 流按授权 scope + 时间窗分页聚合在线反馈，schema 版本校验、未知/损坏显式计数，只回计数/比率/版本/窗口、不回传 Event properties；时间窗结束 exclusive。**未扩展 EventFilter/Repository、未新增表/migration**（现有 `EventFilter(event_type, occurred_from/until)` + `Page` 已足够）。
+- 涉及文件及作用：
+  - 新增 `src/personalization_core/application/online_evaluation_service.py`：`OnlineEvaluationService.feedback_summary(subject, window_start, window_end)` 分页读 `feedback.recorded`，`event.occurred_at < window_end` 强制 exclusive；`_classify(event)` 以 `event.schema_version` 判未知版本、`properties.feedback_kind` 判合法/损坏；`OnlineFeedbackSummary` 暴露 counts/exposures/shown/schema_versions/ignored_unknown_schema/corrupt_events 与 acceptance/rejection/skip/modify/correct 比率（shown 为 0 → None），曝光分母来源=可观测的 shown+决策事件（含曝光偏差说明），无任何 properties 外泄。subject 不存在 → `SubjectNotFoundError`；窗口/naive datetime 校验。
+  - `application/__init__.py`：导出 `OnlineEvaluationService`/`OnlineFeedbackSummary`。
+  - 新增 `tests/unit/application/test_online_evaluation_service.py` + `tests/integration/sqlite/test_online_evaluation.py`：计数/比率手算、窗口 exclusive、未知/损坏不静默、跨 subject 隔离、缺失 subject 抛错、空窗无率、SQLite 上隔离 + purge 后不可查。
+- 验证命令与结果：
+  - `uv run pytest -q tests/unit/application/test_online_evaluation_service.py tests/integration/sqlite/test_online_evaluation.py` → 7 passed。
+  - `-m "unit or contract"` → 1358 passed, 146 deselected。
+  - `ruff format --check`/`ruff check src tests` 通过；`pyright`（服务 + 两测试）→ 0 errors；`git diff --check` 通过。
+- Commit message/hash：`feat(evaluation): aggregate scoped online feedback` / 见下方记录。
+- 遗留问题：无。后台定时任务/dashboard 属非目标。
+- 下一步：Phase 5 Step 5.1 — 定义低置信度处置策略及决策结果。
