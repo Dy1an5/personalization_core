@@ -8,10 +8,10 @@
 | --- | --- |
 | 当前版本 | v0.5.0 |
 | 主题 | 反馈、评估与可观测闭环 |
-| 计划进度 | 0/28 Step |
+| 计划进度 | 1/28 Step |
 | 当前 Phase | Phase 0：基线审计与契约冻结 |
-| 当前 Step | Step 0.1 尚未开始 |
-| 下一步 | Step 0.1 — 审计 Event、重建、Context、评估与隐私基线 |
+| 当前 Step | Step 0.1 完成 |
+| 下一步 | Step 0.2 — 冻结反馈、追踪、重放与低置信度契约 |
 | 计划文件 | work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md |
 | 开发基线 | v0.4.0 ContextBundle、append-only Event、Feature/Profile 重建、Subject export/purge 和通用 evaluation |
 | 工作区状态 | 本计划初始化时 `git status --short --branch --untracked-files=all` 为干净 |
@@ -29,7 +29,7 @@
 
 ### Phase 0：基线审计与契约冻结
 
-- [ ] Step 0.1 审计 Event、重建、Context、评估与隐私基线
+- [x] Step 0.1 审计 Event、重建、Context、评估与隐私基线
 - [ ] Step 0.2 冻结反馈、追踪、重放与低置信度契约
 
 ### Phase 1：反馈事实与可观测追踪
@@ -85,3 +85,19 @@
 - Commit message/hash：`docs(plan): define v0.5 feedback evaluation roadmap` / `20a043e4d4f641201fc97cf56740980412ca22ef`。
 - 遗留问题：无架构待确认项；Context/Provider 追踪采用追加式 Event，决策已由用户确认。
 - 下一步：Step 0.1 — 审计 Event、重建、Context、评估与隐私基线；等待用户明确要求执行。
+
+### Step 0.1 — 审计 Event、重建、Context、评估与隐私基线（2026-09-23）
+
+- 实际操作：只读审计现有基线并产出可引用清单，**未修改任何运行时代码、DTO、API、数据库、migration 或依赖**。用四个 Explore 子代理并行审计 Event 子系统、rebuild/feature/profile/context、subject export/purge、evaluation+UoW+装配，再对决定性符号做人工抽样核实。
+- 涉及文件及作用：
+  - 新增 `work_docs/plan/v0.5-baseline-audit.md`：v0.5.0 实施基线事实清单——Event 存储/幂等/过滤能力与列宽上限、properties 为无上限 `JSONType`、FeatureState `replace_states` 破坏性覆盖、Profile 追加 revision、Context 单一 policy 版本且写外部索引、export/purge 类型无关地覆盖新 Event properties、evaluation 严格 typed 模型与 `_result` 非零分母、UoW 工厂可铸造隔离 dry-run、公共面冻结点，以及对计划 4 项验收的逐条对照与 §8 非阻塞限制清单。
+  - `work_docs/progress/progress_v0.5.0.md`：Step 0.1 置 `[x]`，状态表推进到 1/28、下一步 Step 0.2，并新增本执行记录。
+- 关键结论：反馈/追踪可纯 Event-only 落库（无新表/migration）；重放隔离可行（独立 `uow_factory` + 不 `commit` 自动回滚，需规避 `_start_run` 预提交与 `replace_states`）；export/purge 自动覆盖新 properties，仅需 Step 1.5 补回归测试；**无架构级阻塞，未标记 `[!]`**。
+- 验证命令与结果：
+  - `git status --short --branch --untracked-files=all`：进入前干净。
+  - 抽样核实（`ports/repositories.py` `EventFilter`、`sqlalchemy_models.py` `properties JSONType`、`repositories.py:1147` `replace_states` delete+upsert、`migrations/versions/` head `0006`）：与审计一致。
+  - 只读基线测试 `env UV_NO_SYNC=1 uv run pytest -q tests/unit/domain/test_event_idempotency.py tests/unit/domain/test_event_json_stability.py` → 58 passed（无运行时代码改动，行为不变）。
+  - `git diff --check` → 通过（exit 0）。
+- Commit message/hash：`docs(plan): audit v0.5 implementation baseline` / 见下方记录。
+- 遗留问题：§8 列出 10 条非阻塞限制（EventFilter 查询能力、列宽上限、FeatureState 无历史版本、Context 单版本、非确定性来源、audit 按键名脱敏、无单事件删除、export 内存物化、evaluation 集合非插件式、公共面冻结），全部在 Step 0.2 契约冻结时消化，无需换架构。
+- 下一步：Step 0.2 — 冻结反馈、追踪、重放与低置信度契约（新增 `docs/feedback-contract-v0.5.md`）。
