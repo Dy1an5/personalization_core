@@ -11,12 +11,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
 import pytest
+import pytest_asyncio
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -77,6 +79,16 @@ from tests.fixtures.in_memory import InMemoryUnitOfWorkFactory
 pytestmark = [pytest.mark.e2e, pytest.mark.asyncio]
 
 NOW = datetime(2026, 9, 23, 12, tzinfo=UTC)
+_test_engines: list[AsyncEngine] = []
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def dispose_test_engines() -> AsyncIterator[None]:
+    yield
+    while _test_engines:
+        await _test_engines.pop().dispose()
+
+
 HEX = "a" * 64
 
 
@@ -121,6 +133,7 @@ async def _factory(tmp_path: Path) -> tuple[AsyncEngine, SQLAlchemyUnitOfWorkFac
     await initialize_sqlite_engine(engine, enable_wal=True)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+    _test_engines.append(engine)
     return engine, SQLAlchemyUnitOfWorkFactory(create_session_factory(engine))
 
 

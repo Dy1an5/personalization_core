@@ -111,7 +111,7 @@ def _resolve_body(**overrides: object) -> dict[str, object]:
 
 def test_http_returns_the_full_v04_bundle_additively(tmp_path: Path) -> None:
     async def run() -> None:
-        client, _engine = await _client(tmp_path)
+        client, engine = await _client(tmp_path)
         try:
             await _seed(client)
             response = await client.post(
@@ -156,6 +156,7 @@ def test_http_returns_the_full_v04_bundle_additively(tmp_path: Path) -> None:
             assert metadata["as_of"].endswith("Z")
         finally:
             await client.aclose()
+            await engine.close()
 
     asyncio.run(run())
 
@@ -164,7 +165,7 @@ def test_budget_and_selectors_are_mapped_with_the_same_semantics(
     tmp_path: Path,
 ) -> None:
     async def run() -> None:
-        client, _engine = await _client(tmp_path)
+        client, engine = await _client(tmp_path)
         try:
             await _seed(client)
             headers = {"Authorization": "Bearer token-a"}
@@ -215,13 +216,14 @@ def test_budget_and_selectors_are_mapped_with_the_same_semantics(
             assert len(historic_data["hard_constraints"]) == 1
         finally:
             await client.aclose()
+            await engine.close()
 
     asyncio.run(run())
 
 
 def test_http_rejects_invalid_and_unknown_request_fields(tmp_path: Path) -> None:
     async def run() -> None:
-        client, _engine = await _client(tmp_path)
+        client, engine = await _client(tmp_path)
         try:
             await _seed(client)
             headers = {"Authorization": "Bearer token-a"}
@@ -252,13 +254,14 @@ def test_http_rejects_invalid_and_unknown_request_fields(tmp_path: Path) -> None
             assert accepted.status_code == 200
         finally:
             await client.aclose()
+            await engine.close()
 
     asyncio.run(run())
 
 
 def test_context_errors_and_scope_isolation_stay_stable(tmp_path: Path) -> None:
     async def run() -> None:
-        client, _engine = await _client(tmp_path)
+        client, engine = await _client(tmp_path)
         try:
             await _seed(client)
             other = await client.post(
@@ -288,6 +291,7 @@ def test_context_errors_and_scope_isolation_stay_stable(tmp_path: Path) -> None:
             assert other_subject.json()["error"]["code"] == "SUBJECT_NOT_FOUND"
         finally:
             await client.aclose()
+            await engine.close()
 
     asyncio.run(run())
 
@@ -330,6 +334,7 @@ def test_http_and_embedded_entry_points_agree_on_the_bundle(tmp_path: Path) -> N
             )
         finally:
             await client.aclose()
+            await engine.close()
 
     asyncio.run(run())
 

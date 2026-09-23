@@ -43,6 +43,7 @@ async def test_online_summary_on_sqlite_and_isolated_by_subject(
                 feedback_kind=kind,
                 source="app-ui",
                 idempotency_key=f"o-{key}",
+                decision_id="exposure-1",
                 occurred_at=NOW,
             ),
         )
@@ -61,7 +62,7 @@ async def test_online_summary_on_sqlite_and_isolated_by_subject(
     )
     assert summary.counts["accepted"] == 1
     assert summary.counts["rejected"] == 0  # other subject's rejection not visible
-    assert summary.exposures == 2  # shown(1) + decisions(accepted 1)
+    assert summary.exposures == 1  # shown + accepted share one decision_id
 
     after_delete = await subjects.purge_subject(
         owner, confirmation=owner.subject_id.root

@@ -73,6 +73,8 @@ def test_dimensions_sorted_unique_and_bounded() -> None:
     with pytest.raises(ValidationError):
         _req(dimensions=["a", "a"])
     with pytest.raises(ValidationError):
+        _req(dimensions=[])
+    with pytest.raises(ValidationError):
         _req(dimensions=[f"d{i}" for i in range(51)])
 
 

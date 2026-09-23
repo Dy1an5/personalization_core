@@ -549,3 +549,12 @@
 - Commit message/hash：`chore(release): verify v0.5 feedback readiness` / 短 hash `161f3f5`。
 - 遗留问题：无（发布动作留给用户决定）。
 - 下一步：等待用户决定版本号 / CHANGELOG / tag / push / 发布；不自动执行。
+
+## 计划外维护（MNT-0013）
+
+- 实际操作：修复已完成 v0.5.0 计划之外的回放版本/维度/历史状态、结构化纠正投影事务与公开入口、线上曝光去重和 SQLite 测试引擎清理；同步评测/回放文档。原 28/28 Step 状态未变。
+- 涉及目录及作用：`src/personalization_core/application/` 处理 replay、Feedback/Event/Memory 共事务与 online exposure；`src/personalization_core/domain/` 拒绝空 replay dimensions；`src/personalization_core/sdk/` 公开反馈入口执行结构化 correction projection；`tests/` 增加回归并修复 SQLite engine teardown；`docs/` 校正指标和 replay 契约；`work_docs/MAINTENANCE.md` 新增 MNT-0013。
+- 验证：提升权限 `pytest -q` → 1559 passed, 15 skipped, 0 failed, 0 warnings（本地完整测试树；skip 为 Provider opt-in / 未配置 PostgreSQL）；定向回归 63 passed；`ruff check src tests`、`ruff format --check src tests`、`pyright` 均通过。
+- Commit message：`fix(v0.5): correct replay and feedback edge cases`。
+- 遗留问题：无；全量测试结论只适用于当前含完整 `tests/` 的本地工作区。
+- 下一步：等待用户决定版本号 / CHANGELOG / tag / push / 发布；不自动执行。

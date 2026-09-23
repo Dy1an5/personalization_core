@@ -17,6 +17,7 @@ import pytest
 from fastapi import FastAPI
 
 from personalization_core.api import TokenAuthenticator, create_app
+from personalization_core.domain.identifiers import SubjectRef
 from personalization_core.sdk import PersonalizationEngine
 from tests.fixtures.in_memory import InMemoryUnitOfWorkFactory
 
@@ -114,6 +115,40 @@ def test_feedback_created_then_replayed() -> None:
         assert (
             replay.json()["data"]["event"]["id"] == first.json()["data"]["event"]["id"]
         )
+
+    asyncio.run(run())
+
+
+def test_structured_correction_from_http_is_projected_to_memory() -> None:
+    async def run() -> None:
+        engine, app = make_app()
+        await engine.initialize()
+        body = feedback_body(
+            kind="corrected",
+            key="corr-1",
+            target_type="memory_slot",
+            target_id="topic:horror",
+            change={
+                "slot_dimension": "topic",
+                "slot_value_key": "horror",
+                "assertion": "affirm",
+                "value": True,
+                "polarity": "positive",
+            },
+        )
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            response = await client.post(
+                "/v1/subjects/user-1/feedback",
+                headers=AUTH,
+                json=body,
+            )
+        assert response.status_code == 201
+        page = await engine.memories.list(
+            SubjectRef.model_validate(response.json()["data"]["event"]["subject"])
+        )
+        assert any(item.key == "explicit:topic:horror" for item in page.items)
 
     asyncio.run(run())
 

@@ -54,6 +54,8 @@ class ReplayRequest(FrozenDomainModel):
     def _bound_dimensions(cls, value: list[str] | None) -> list[str] | None:
         if value is None:
             return None
+        if not value:
+            raise ValueError("dimensions must contain at least one dimension")
         if len(value) > _MAX_DIMENSIONS:
             raise ValueError(f"dimensions must not exceed {_MAX_DIMENSIONS} entries")
         if len(set(value)) != len(value):

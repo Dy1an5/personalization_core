@@ -39,12 +39,16 @@ def make_services() -> tuple[
 
 
 def _feedback(
-    kind: FeedbackKind, key: str, occurred_at: datetime = NOW
+    kind: FeedbackKind,
+    key: str,
+    occurred_at: datetime = NOW,
+    decision_id: str | None = None,
 ) -> FeedbackEventPayload:
     return FeedbackEventPayload(
         feedback_kind=kind,
         source="app-ui",
         idempotency_key=key,
+        decision_id=decision_id,
         occurred_at=occurred_at,
     )
 
@@ -88,6 +92,27 @@ async def test_counts_and_rates_over_a_window() -> None:
     assert summary.shown == 3
     assert summary.acceptance_rate == pytest.approx(1 / 3)
     assert summary.correct_rate == 0.0
+
+
+@pytest.mark.asyncio
+async def test_shown_and_decision_with_same_id_count_one_exposure() -> None:
+    service, feedback, _, _ = make_services()
+    ref = subject_ref()
+    await feedback.record(
+        ref, _feedback(FeedbackKind.SHOWN, "s1", decision_id="decision-1")
+    )
+    await feedback.record(
+        ref, _feedback(FeedbackKind.ACCEPTED, "a1", decision_id="decision-1")
+    )
+
+    summary = await service.feedback_summary(
+        ref, window_start=NOW, window_end=WINDOW_END
+    )
+
+    assert summary.counts["shown"] == 1
+    assert summary.counts["accepted"] == 1
+    assert summary.exposures == summary.shown == 1
+    assert summary.acceptance_rate == 1.0
 
 
 @pytest.mark.asyncio

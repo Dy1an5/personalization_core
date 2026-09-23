@@ -115,7 +115,9 @@ async def test_context_policy_version_mismatch_is_localized(
 
     report = await make_replay(sqlite_factory).replay(ref, _request(context_request))
 
-    assert report.replayable is True  # feature/profile still succeeded
+    assert report.replayable is False  # a requested stage could not be replayed
+    assert report.feature_digest is not None
+    assert report.profile_digest is not None
     assert report.context_digest is None
     assert any(
         error.stage is ReplayStage.CONTEXT and error.code == "UNREPLAYABLE"

@@ -155,116 +155,130 @@ class MemoryService:
         async with self._uow_factory() as uow:
             created_subject = await uow.subjects.get_by_ref(subject) is None
             await self._subject_service.ensure_in_uow(uow, subject)
-            evidence = await self._get_or_create_evidence(
-                uow, subject, input.evidence, self._clock.now()
-            )
-            existing = await self._find_exact_slot(
-                uow,
-                subject,
-                key=input.key,
-                scope=input.scope,
-                scope_value=input.scope_value,
-                states=frozenset({MemoryState.ACTIVE}),
-            )
-            if existing is not None and existing.content == input.content:
-                memory = await self._bind_evidence_and_count(
-                    uow,
-                    subject,
-                    existing,
-                    evidence,
-                    actor=input.actor,
-                    reason=input.reason,
-                )
-                if self._job_service is not None:
-                    await self._job_service.enqueue_profile_rebuild_in_uow(uow, subject)
-                await uow.commit()
-                result = memory
-                action = "update"
-            else:
-                now = self._clock.now()
-                memory = create_explicit_memory(
-                    subject=subject,
-                    key=input.key,
-                    kind=input.kind,
-                    content=input.content,
-                    structured_value=input.structured_value,
-                    target=input.target,
-                    polarity=input.polarity,
-                    scope=input.scope,
-                    scope_value=input.scope_value,
-                    confidence=input.confidence,
-                    valid_from=input.valid_from,
-                    valid_until=input.valid_until,
-                    evidence_count=1 if evidence is not None else 0,
-                    now=now,
-                )
-                evidence = evidence or await ensure_assertion_evidence(
-                    uow,
-                    subject,
-                    memory,
-                    revision=memory.revision,
-                    assertion_type="explicit_create",
-                    actor=input.actor,
-                    occurred_at=now,
-                )
-                if existing is not None:
-                    transition_result = supersede_memory(
-                        existing,
-                        replacement=memory,
-                        expected_revision=existing.revision,
-                        actor=input.actor,
-                        reason=input.reason,
-                        now=now,
-                    )
-                    await append_memory_assertion(
-                        uow,
-                        transition_result.memory,
-                        actor=input.actor,
-                        reason=input.reason,
-                        assertion_type="explicit_supersede",
-                        occurred_at=now,
-                    )
-                    await uow.memories.update(
-                        subject, transition_result.memory, existing.revision
-                    )
-                    await self._record_revision(
-                        uow,
-                        transition_result.memory,
-                        actor=input.actor,
-                        reason=input.reason,
-                        transition=transition_result.transition.transition,
-                    )
-                await append_memory_assertion(
-                    uow,
-                    memory,
-                    actor=input.actor,
-                    reason=input.reason,
-                    assertion_type="explicit_create",
-                    occurred_at=now,
-                    evidence=evidence,
-                )
-                await uow.memories.add(subject, memory)
-                await uow.memories.bind_evidence(subject, memory.id, evidence.id)
-                await self._record_revision(
-                    uow, memory, actor=input.actor, reason=input.reason
-                )
-                if self._job_service is not None:
-                    await self._job_service.enqueue_profile_rebuild_in_uow(uow, subject)
-                await uow.commit()
-                result = memory
-                action = "create" if existing is None else "update"
+            result, action = await self.add_memory_in_uow(uow, subject, input)
+            await uow.commit()
 
+        await self.after_add_memory(
+            subject, result, action, created_subject=created_subject
+        )
+        return result
+
+    async def after_add_memory(
+        self,
+        subject: SubjectRef,
+        memory: MemoryRecord,
+        action: str,
+        *,
+        created_subject: bool = False,
+    ) -> None:
+        """Run Memory audit and retention hooks after its transaction commits."""
         if created_subject:
             await self._emit(subject, "create", resource="subject")
         await self._emit(
             subject,
             action,
             resource="memory",
-            memory_id=str(result.id),
-            state=result.state.value,
+            memory_id=str(memory.id),
+            state=memory.state.value,
         )
         await self._notify_memory_write(subject)
-        return result
+
+    async def add_memory_in_uow(
+        self, uow: UnitOfWork, subject: SubjectRef, input: MemoryCreateInput
+    ) -> tuple[MemoryRecord, str]:
+        """Add explicit Memory through existing governance inside a caller UoW."""
+        evidence = await self._get_or_create_evidence(
+            uow, subject, input.evidence, self._clock.now()
+        )
+        existing = await self._find_exact_slot(
+            uow,
+            subject,
+            key=input.key,
+            scope=input.scope,
+            scope_value=input.scope_value,
+            states=frozenset({MemoryState.ACTIVE}),
+        )
+        if existing is not None and existing.content == input.content:
+            memory = await self._bind_evidence_and_count(
+                uow,
+                subject,
+                existing,
+                evidence,
+                actor=input.actor,
+                reason=input.reason,
+            )
+            if self._job_service is not None:
+                await self._job_service.enqueue_profile_rebuild_in_uow(uow, subject)
+            return memory, "update"
+
+        now = self._clock.now()
+        memory = create_explicit_memory(
+            subject=subject,
+            key=input.key,
+            kind=input.kind,
+            content=input.content,
+            structured_value=input.structured_value,
+            target=input.target,
+            polarity=input.polarity,
+            scope=input.scope,
+            scope_value=input.scope_value,
+            confidence=input.confidence,
+            valid_from=input.valid_from,
+            valid_until=input.valid_until,
+            evidence_count=1 if evidence is not None else 0,
+            now=now,
+        )
+        evidence = evidence or await ensure_assertion_evidence(
+            uow,
+            subject,
+            memory,
+            revision=memory.revision,
+            assertion_type="explicit_create",
+            actor=input.actor,
+            occurred_at=now,
+        )
+        if existing is not None:
+            transition_result = supersede_memory(
+                existing,
+                replacement=memory,
+                expected_revision=existing.revision,
+                actor=input.actor,
+                reason=input.reason,
+                now=now,
+            )
+            await append_memory_assertion(
+                uow,
+                transition_result.memory,
+                actor=input.actor,
+                reason=input.reason,
+                assertion_type="explicit_supersede",
+                occurred_at=now,
+            )
+            await uow.memories.update(
+                subject, transition_result.memory, existing.revision
+            )
+            await self._record_revision(
+                uow,
+                transition_result.memory,
+                actor=input.actor,
+                reason=input.reason,
+                transition=transition_result.transition.transition,
+            )
+        await append_memory_assertion(
+            uow,
+            memory,
+            actor=input.actor,
+            reason=input.reason,
+            assertion_type="explicit_create",
+            occurred_at=now,
+            evidence=evidence,
+        )
+        await uow.memories.add(subject, memory)
+        await uow.memories.bind_evidence(subject, memory.id, evidence.id)
+        await self._record_revision(uow, memory, actor=input.actor, reason=input.reason)
+        if self._job_service is not None:
+            await self._job_service.enqueue_profile_rebuild_in_uow(uow, subject)
+        return memory, "create" if existing is None else "update"
 
     async def list_memories(
         self,

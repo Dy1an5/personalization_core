@@ -31,6 +31,9 @@ from personalization_core.application.dto import (
 )
 from personalization_core.application.event_service import EventService
 from personalization_core.application.feature_service import FeatureService
+from personalization_core.application.feedback_projection_service import (
+    FeedbackProjectionService,
+)
 from personalization_core.application.feedback_service import FeedbackService
 from personalization_core.application.inference_policy import InferencePipelineConfig
 from personalization_core.application.job_service import JobService
@@ -447,16 +450,25 @@ class FeedbackOperations:
         self,
         engine: PersonalizationEngine,
         service: FeedbackService,
+        projection_service: FeedbackProjectionService,
         online_service: OnlineEvaluationService,
     ) -> None:
         self._engine = engine
         self._service = service
+        self._projection_service = projection_service
         self._online = online_service
 
     async def record_feedback(
         self, subject: SubjectRef, payload: FeedbackEventPayload
     ) -> EventIngestionResult:
         self._engine._ensure_open()
+        if payload.change is not None:
+            projected = await self._projection_service.record(subject, payload)
+            return EventIngestionResult(
+                status=projected.ingestion_status,
+                event=projected.event,
+                evidence=projected.evidence,
+            )
         return await self._service.record(subject, payload)
 
     async def feedback_summary(
@@ -639,10 +651,16 @@ class PersonalizationEngine:
         self.context = ContextOperations(self, context_service)
         self.subjects = SubjectOperations(self, subject_service)
         self._feedback_service = FeedbackService(uow_factory, clock, event_service)
+        self._feedback_projection_service = FeedbackProjectionService(
+            self._feedback_service, memory_service
+        )
         self._trace_service = TraceService(uow_factory, clock, event_service)
         self._online_evaluation_service = OnlineEvaluationService(uow_factory, clock)
         self.feedback = FeedbackOperations(
-            self, self._feedback_service, self._online_evaluation_service
+            self,
+            self._feedback_service,
+            self._feedback_projection_service,
+            self._online_evaluation_service,
         )
         self.traces = TraceOperations(self, self._trace_service)
 

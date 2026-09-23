@@ -1,17 +1,16 @@
 """Project explicit user corrections into governed explicit Memory (Step 1.6).
 
 Only ``corrected``/``modified`` feedback that carries a user-confirmed structured
-``change`` is projected. The flow reuses existing public services so no governance
-is bypassed: the correction is first appended as an immutable Feedback Event
-(:class:`FeedbackService`), then :class:`MemoryService` creates or supersedes the
-target slot through its normal explicit-authority path. The Memory is bound to the
-same Event-backed ``Evidence`` (unique on ``(source_type, source_ref)``), so provenance
-links the Memory back to the correction Event without any new table.
+``change`` is projected. The flow reuses existing service logic so no governance is
+bypassed: the correction is appended as an immutable Feedback Event
+(:class:`FeedbackService`) and :class:`MemoryService` creates or supersedes the target
+slot through its normal explicit-authority path inside the same Unit of Work. The
+Memory is bound to the same Event-backed ``Evidence`` (unique on
+``(source_type, source_ref)``), so provenance links back without any new table.
 
 ``shown``/``accepted``/``rejected``/``skipped`` never become explicit Memory, and no
-free text is ever parsed. The Feedback Event is an append-only fact and is committed
-first; if the projection step is retried, Event idempotency replays the Event and the
-Memory path is content-idempotent, so no duplicate revision is created.
+free text is ever parsed. If projection is retried, Event idempotency replays the Event
+and the Memory path is content-idempotent, so no duplicate revision is created.
 """
 
 from __future__ import annotations
@@ -19,7 +18,6 @@ from __future__ import annotations
 from uuid import UUID
 
 from personalization_core.application.dto import (
-    EventIngestionResult,
     EventIngestionStatus,
     MemoryCreateInput,
 )
@@ -30,7 +28,7 @@ from personalization_core.domain.enums import (
     MemoryScope,
 )
 from personalization_core.domain.events import Event
-from personalization_core.domain.evidence import EvidenceCreate
+from personalization_core.domain.evidence import Evidence, EvidenceCreate
 from personalization_core.domain.feedback import FeedbackEventPayload
 from personalization_core.domain.identifiers import SubjectRef
 from personalization_core.domain.memory import MemoryRecord, PreferenceTarget
@@ -48,11 +46,13 @@ class FeedbackProjectionResult:
         self,
         *,
         event: Event,
+        evidence: Evidence | None,
         ingestion_status: EventIngestionStatus,
         projected: bool,
         memory: MemoryRecord | None,
     ) -> None:
         self.event = event
+        self.evidence = evidence
         self.ingestion_status = ingestion_status
         self.projected = projected
         self.memory = memory
@@ -70,22 +70,34 @@ class FeedbackProjectionService:
     async def record(
         self, subject: SubjectRef, payload: FeedbackEventPayload
     ) -> FeedbackProjectionResult:
-        ingestion: EventIngestionResult = await self._feedback_service.record(
-            subject, payload
-        )
         if not self._is_projectable(payload):
+            ingestion = await self._feedback_service.record(subject, payload)
             return FeedbackProjectionResult(
                 event=ingestion.event,
+                evidence=ingestion.evidence,
                 ingestion_status=ingestion.status,
                 projected=False,
                 memory=None,
             )
 
-        memory = await self._memory_service.add_memory(
-            subject, self._to_memory_input(payload, ingestion.event.id)
+        factory = self._feedback_service.unit_of_work_factory
+        async with factory() as uow:
+            created_subject = await uow.subjects.get_by_ref(subject) is None
+            ingestion = await self._feedback_service.record_in_uow(
+                uow, subject, payload
+            )
+            memory, memory_action = await self._memory_service.add_memory_in_uow(
+                uow, subject, self._to_memory_input(payload, ingestion.event.id)
+            )
+            await uow.commit()
+
+        await self._feedback_service.after_record(
+            subject, ingestion, created_subject=created_subject
         )
+        await self._memory_service.after_add_memory(subject, memory, memory_action)
         return FeedbackProjectionResult(
             event=ingestion.event,
+            evidence=ingestion.evidence,
             ingestion_status=ingestion.status,
             projected=True,
             memory=memory,

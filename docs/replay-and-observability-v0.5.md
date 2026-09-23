@@ -24,7 +24,8 @@ Event 事实 → Feature / Profile → ContextBundle → 调用方 Provider / �
 Behavioural feedback (`shown`/`accepted`/`rejected`/`skipped`) is a **count, not a label**: it
 never becomes an explicit Memory and never edits a Profile. Only an explicitly confirmed
 structured `change` on `modified`/`corrected` can project into an explicit Memory, and that
-projection is an explicit service call (see §4).
+projection runs through the public Embedded or HTTP/Remote feedback entry point. The Event and
+Memory projection commit atomically (see §4).
 
 ## 2. Recording feedback
 
@@ -80,7 +81,7 @@ summary = await engine.feedback.feedback_summary(
     subject, window_start=start, window_end=end
 )
 summary.counts["accepted"]  # int, per FeedbackKind
-summary.acceptance_rate     # accepted / shown, or None when shown == 0
+summary.acceptance_rate     # accepted / unique observed exposures, or None when zero
 ```
 
 HTTP `GET /v1/subjects/{id}/feedback/summary?window_start=...&window_end=...` returns the same
@@ -89,6 +90,8 @@ aggregate as JSON (`counts`, `exposures`, `shown`, `schema_versions`,
 window is half-open (`window_end` is exclusive), both bounds must be timezone-aware
 (otherwise `400`), and it raises `404 SUBJECT_NOT_FOUND` for a subject with no data. Unknown
 `schema_version` rows and undecodable rows are counted, not silently dropped.
+Events sharing a `decision_id` represent one exposure; when no id is supplied, each feedback
+event is counted as a separate observable exposure.
 
 ## 3. Recording Context / Provider traces
 
@@ -240,6 +243,9 @@ Guarantees and limits:
 - **Version limits**: only `context-policy-2.0` can execute today, so Context replay at any
   other policy version returns a structured "unreplayable" reason; an unknown pipeline name or
   version yields a `ReplayStage.FEATURE` `UNKNOWN_PIPELINE` error rather than a wrong result.
+- Requested feature dimensions are replayed individually. Memories created after `as_of` are
+  excluded; if a Memory's current revision was updated after `as_of`, the report marks replay
+  unreplayable because its prior value cannot be recovered from current state alone.
 - Wall-clock fields and external index/provider versions are excluded from the compared
   digests; comparison is on canonical content only.
 

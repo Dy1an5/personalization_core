@@ -121,18 +121,39 @@ class EventService:
             created_subject = False
             async with self._uow_factory() as uow:
                 created_subject = await uow.subjects.get_by_ref(subject) is None
-                await self._subject_service.ensure_in_uow(uow, subject)
-                result = await self._ingest_one_in_uow(uow, subject, event_input)
-                if (
-                    result.status is EventIngestionStatus.CREATED
-                    and self._job_service is not None
-                ):
-                    await self._job_service.enqueue_feature_process_event(
-                        uow, subject, result.event.id
-                    )
+                result = await self.ingest_event_in_uow(uow, subject, event_input)
                 await uow.commit()
         except InvalidArgumentError as error:
             return await self._retry_idempotency_race(subject, event_input, error)
+        await self.after_ingest(subject, result, created_subject=created_subject)
+        return result
+
+    async def ingest_event_in_uow(
+        self,
+        uow: UnitOfWork,
+        subject: SubjectRef,
+        event_input: EventIngestionInput,
+    ) -> EventIngestionResult:
+        """Ingest one Event in a caller-owned transaction."""
+        await self._subject_service.ensure_in_uow(uow, subject)
+        result = await self._ingest_one_in_uow(uow, subject, event_input)
+        if (
+            result.status is EventIngestionStatus.CREATED
+            and self._job_service is not None
+        ):
+            await self._job_service.enqueue_feature_process_event(
+                uow, subject, result.event.id
+            )
+        return result
+
+    async def after_ingest(
+        self,
+        subject: SubjectRef,
+        result: EventIngestionResult,
+        *,
+        created_subject: bool = False,
+    ) -> None:
+        """Run Event audit and retention hooks after its transaction commits."""
         if created_subject:
             await self._emit(subject, "create", resource="subject")
         if result.status is EventIngestionStatus.CREATED:
@@ -147,7 +168,6 @@ class EventService:
                 await self._retention_hook.on_event_write(
                     subject, result.event.occurred_at
                 )
-        return result
 
     async def _retry_idempotency_race(
         self,

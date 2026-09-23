@@ -87,8 +87,8 @@ direction; there is **no** universal cross-domain default threshold.
 | `feature_extraction_precision` | correctly predicted keys / all predicted keys | higher |
 | `feature_extraction_recall` | correctly predicted keys / all expected keys | higher |
 | `feature_extraction_f1` | harmonic mean of the two | higher |
-| `preference_accuracy` | cases matching coordinate **and** polarity **and** value / cases | higher |
-| `required_evidence_coverage` | cases whose required evidence is fully retained / cases | higher |
+| `preference_accuracy` | micro F1 over labels matching coordinate, polarity **and** value | higher |
+| `required_evidence_coverage` | unique expected evidence references covered / unique expected references | higher |
 | `context_relevance_ndcg` | DCG@k / ideal DCG@k over graded relevance | higher |
 | `context_constraint_compliance` | mandatory constraints retained / mandatory constraints | higher |
 | `context_conflict_exposure` | surfaced conflicts / expected conflicts | higher |
@@ -103,14 +103,17 @@ own numbers and is **never** folded into an accuracy score.
 
 ### Online feedback rates
 
-For `OnlineFeedbackAggregate` inputs, each decision rate is that kind's count **over `shown`**:
+For `OnlineFeedbackAggregate` inputs, each decision rate is that kind's count **over unique
+observed exposures (`shown`)**:
 `online_acceptance_rate`, `online_rejection_rate`, `online_skip_rate`, `online_modify_rate`,
 `online_correct_rate`; `exposure_coverage_rate = shown / exposures`;
 `mean_feedback_latency = mean(observed_at − occurred_at)`.
 
-These are **descriptive within the authorized subject scope only**. Absence of feedback is *not*
-treated as rejection, and acceptance rate is *not* a proxy for true relevance — selection and
-exposure bias always apply. The online query path itself (see
+When `shown` and a decision share `decision_id`, they count as one exposure. Events without a
+`decision_id` each count as a separate observable exposure. These are **descriptive within the
+authorized subject scope only**. Absence of feedback is *not* treated as rejection, and
+acceptance rate is *not* a proxy for true relevance — selection and exposure bias always apply.
+The online query path itself (see
 [`replay-and-observability-v0.5.md`](replay-and-observability-v0.5.md) §2) never returns raw
 Event properties and never crosses a scope.
 

@@ -26,7 +26,6 @@ from personalization_core.ports.unit_of_work import UnitOfWorkFactory
 _VALID_KINDS = frozenset(
     {"shown", "accepted", "rejected", "skipped", "modified", "corrected"}
 )
-_DECISION_KINDS = ("accepted", "rejected", "skipped", "modified", "corrected")
 
 
 class OnlineFeedbackSummary:
@@ -102,6 +101,7 @@ class OnlineEvaluationService:
         schema_versions: set[str] = set()
         ignored_unknown = 0
         corrupt = 0
+        exposure_ids: set[tuple[str, str]] = set()
 
         async with self._uow_factory() as uow:
             stored = await uow.subjects.get_by_ref(subject)
@@ -135,15 +135,19 @@ class OnlineEvaluationService:
                         corrupt += 1
                     else:
                         counts[kind] += 1
+                        decision_id = event.properties.get("decision_id")
+                        exposure_ids.add(
+                            ("decision", decision_id)
+                            if isinstance(decision_id, str) and decision_id
+                            else ("event", str(event.id))
+                        )
                 if len(page) < 200:
                     break
                 offset += len(page)
 
-        # Exposure denominator Core can observe: every shown fact plus every decision
-        # event (a decision implies a display). Impression coverage the caller does not
-        # report as an event is unknowable here and is flagged as exposure bias.
-        decisions = sum(counts[kind] for kind in _DECISION_KINDS)
-        shown = counts["shown"] + decisions
+        # A shared decision_id identifies the same exposure across shown/decision
+        # Events. Without it each fact remains a separate observable exposure.
+        shown = len(exposure_ids)
         exposures = shown
 
         return OnlineFeedbackSummary(

@@ -594,3 +594,52 @@ v0.4.0 已完成 ContextBundle；仓库有 append-only Event、Feature/Profile/C
 ### 备注
 
 v0.4.0 仍未创建 tag 或 push；本次未开始 v0.5.0 Step 0.1。
+
+## MNT-0013 — 修复 v0.5 重放、纠正投影与线上曝光边界
+
+日期：2026-09-23
+类型：Fix
+
+### 需求
+
+代码审查发现重放的 Context policy 版本和多个维度处理不准确、历史重放可能混入未来 Memory、纠正反馈写入与 Memory 投影分属两个事务且公开入口未触发投影、线上曝光会重复计数，以及完整测试中 SQLite worker 线程未被清理。
+
+### 修改前
+
+- Replay 忽略未知的顶层 Context policy；指定多个 feature dimensions 时退化为不筛选；历史查询复制当前活动 Memory；Context 阶段有错误时总报告可重放。
+- Feedback Event 先独立提交，Memory 投影失败会留下孤立反馈事实；HTTP/Embedded 反馈门面只调用事实记录服务。
+- Online summary 把 `shown` 数和 decision 事件数直接相加，同一 `decision_id` 曝光重复进入分母。
+- Replay E2E 创建的 SQLite engine 未 dispose，完整套件会出现 `Event loop is closed` worker warning。
+- Evaluation 文档公式与实现的 micro-F1/证据引用覆盖公式不一致。
+
+### 修改
+
+- 重放逐个执行请求中的维度；拒绝未注册的 Context policy，并将请求阶段错误反映到 `replayable`；排除 `as_of` 之后创建的 Memory，对无法还原的后续 Memory 更新报告 `HISTORY_UNAVAILABLE`。
+- 将 Event ingest 与 Memory add 提供 caller-owned Unit of Work 路径，结构化纠正经 Embedded/API 门面在单事务内投影；任一写入失败整体回滚。
+- Online feedback 根据共享 `decision_id` 去重曝光，无 id 事件仍各自计数；同步指标文档。
+- 为 Replay E2E 和 v0.4 API 合约测试显式 dispose SQLite engine；校正文档指标公式。
+
+### 涉及文件
+
+- `src/personalization_core/application/{replay_service,event_service,memory_service,feedback_service,feedback_projection_service,online_evaluation_service}.py`：修复重放范围/版本/历史边界、共享事务和曝光去重。
+- `src/personalization_core/domain/replay.py`、`src/personalization_core/sdk/async_client.py`：拒绝空维度范围，并将结构化纠正从公共反馈门面接入投影。
+- `tests/unit/application/`、`tests/unit/domain/`、`tests/integration/sqlite/`、`tests/contract/api/`、`tests/e2e/`：增加回归覆盖、修正错误的旧 replay 预期，并确保 SQLite engine 清理。
+- `docs/evaluation-v0.5.md`、`docs/replay-and-observability-v0.5.md`：同步准确率/证据/曝光与 replay 版本/历史语义。
+- `work_docs/progress/progress_v0.5.0.md`：记录计划外维护结果；v0.5.0 既有 28/28 Step 状态不变。
+
+### 验证
+
+- 定向回归（提升权限、本地完整测试树）：63 passed，无 warning。
+- 全量 `pytest -q` 最终复跑（提升权限、本地完整测试树）→ **1559 passed, 15 skipped, 0 failed, 0 warnings**；15 个 skip 均为外部 Provider opt-in 或未配置 `POSTGRES_TEST_URL`。
+- 定向回归（提升权限）→ 63 passed、0 warnings。
+- `ruff check src tests`、`ruff format --check src tests`、`pyright`：全部通过（311 files formatted，Pyright 0 errors/warnings）。
+
+结果：通过；全量测试树仅在包含完整本地 `tests/` 的工作区执行，不代表干净检出可复现。
+
+### Commit
+
+`fix(v0.5): correct replay and feedback edge cases`（提交 hash 见 Git 历史与本次交付记录）
+
+### 备注
+
+测试树被 Git 忽略，本地全量结果只适用于包含完整 `tests/` 的当前工作区；PostgreSQL 未配置和外部 Provider opt-in 用例按原因跳过。

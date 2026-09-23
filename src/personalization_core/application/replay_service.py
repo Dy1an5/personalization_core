@@ -25,7 +25,10 @@ from datetime import datetime
 from typing import Any, cast
 
 from personalization_core.application.inference_policy import InferencePipelineConfig
-from personalization_core.domain.context import ContextBundle
+from personalization_core.domain.context import (
+    CONTEXT_POLICY_VERSION,
+    ContextBundle,
+)
 from personalization_core.domain.entities import Entity, EntityCreate
 from personalization_core.domain.enums import MemoryState, ReplayStage
 from personalization_core.domain.errors import DomainError, InvalidArgumentError
@@ -87,7 +90,9 @@ class ReplayService:
 
     async def replay(self, subject: SubjectRef, request: ReplayRequest) -> ReplayReport:
         started_at = self._clock.now()
-        events, entities, memories = await self._read_window(subject, request)
+        events, entities, memories, history_errors = await self._read_window(
+            subject, request
+        )
         input_digest = self._input_digest(events)
 
         if (
@@ -116,14 +121,9 @@ class ReplayService:
                 ],
             )
 
-        dimension = (
-            request.dimensions[0]
-            if request.dimensions and len(request.dimensions) == 1
-            else None
-        )
         try:
             stage = await self._replay_stages(
-                subject, request, events, entities, memories, dimension
+                subject, request, events, entities, memories
             )
         except DomainError as error:
             return self._report(
@@ -148,6 +148,7 @@ class ReplayService:
                 ],
             )
 
+        errors = [*history_errors, *stage.errors]
         return self._report(
             subject,
             request,
@@ -160,8 +161,8 @@ class ReplayService:
             stage.context_count,
             stage.context_digest,
             started_at,
-            replayable=True,
-            errors=stage.errors,
+            replayable=not errors,
+            errors=errors,
         )
 
     async def _replay_stages(
@@ -171,7 +172,6 @@ class ReplayService:
         events: list[Event],
         entities: list[Entity],
         memories: list[MemoryCopy],
-        dimension: str | None,
     ) -> _StageResult:
         if request.mode.value == "commit_projection":
             factory = self._uow_factory
@@ -190,9 +190,17 @@ class ReplayService:
             self._registry,
             pipeline_config=self._pipeline,
         )
-        feature_result = await feature_service.rebuild(
-            subject, pipeline=self._pipeline, as_of=request.as_of, dimension=dimension
-        )
+        dimensions = request.dimensions
+        rebuild_dimensions = dimensions if dimensions else [None]
+        feature_count = 0
+        for dimension in rebuild_dimensions:
+            feature_result = await feature_service.rebuild(
+                subject,
+                pipeline=self._pipeline,
+                as_of=request.as_of,
+                dimension=dimension,
+            )
+            feature_count += feature_result.updated_state_count
         profile_service = ProfileService(factory, self._clock, subject_service)
         snapshot = await profile_service.refresh_profile(
             subject, ProfileRefreshOptions(as_of=request.as_of)
@@ -204,27 +212,38 @@ class ReplayService:
         context_digest: str | None = None
         context_count = 0
         if request.context_request is not None:
-            context_service = ContextService(factory, self._clock, subject_service)
-            context_request = request.context_request.model_copy(
-                update={"subject": subject, "as_of": request.as_of}
-            )
-            try:
-                bundle = await context_service.resolve_context(context_request)
-            except InvalidArgumentError as error:
+            if request.context_policy_version != CONTEXT_POLICY_VERSION:
                 errors.append(
                     ReplayStageError(
                         stage=ReplayStage.CONTEXT,
-                        code="UNREPLAYABLE",
-                        message=error.message,
+                        code="UNKNOWN_CONTEXT_POLICY",
+                        message="context policy version is not registered for replay",
                     )
                 )
+                context_service = None
             else:
-                context_digest = _context_digest(bundle)
-                context_count = _context_count(bundle)
+                context_service = ContextService(factory, self._clock, subject_service)
+            if context_service is not None:
+                context_request = request.context_request.model_copy(
+                    update={"subject": subject, "as_of": request.as_of}
+                )
+                try:
+                    bundle = await context_service.resolve_context(context_request)
+                except InvalidArgumentError as error:
+                    errors.append(
+                        ReplayStageError(
+                            stage=ReplayStage.CONTEXT,
+                            code="UNREPLAYABLE",
+                            message=error.message,
+                        )
+                    )
+                else:
+                    context_digest = _context_digest(bundle)
+                    context_count = _context_count(bundle)
 
         return _StageResult(
             feature_digest=_feature_digest(states),
-            feature_count=feature_result.updated_state_count,
+            feature_count=feature_count,
             profile_digest=_profile_digest(snapshot),
             profile_count=len(snapshot.preferences),
             context_digest=context_digest,
@@ -269,7 +288,7 @@ class ReplayService:
 
     async def _read_window(
         self, subject: SubjectRef, request: ReplayRequest
-    ) -> tuple[list[Event], list[Entity], list[MemoryCopy]]:
+    ) -> tuple[list[Event], list[Entity], list[MemoryCopy], list[ReplayStageError]]:
         filters = EventFilter(
             occurred_from=request.event_from, occurred_until=request.event_to
         )
@@ -289,8 +308,10 @@ class ReplayService:
                     break
                 offset += len(page)
             entities = await self._collect_entities(uow, collected)
-            memories = await self._collect_memories(uow, subject)
-        return collected, entities, memories
+            memories, history_errors = await self._collect_memories(
+                uow, subject, request.as_of
+            )
+        return collected, entities, memories, history_errors
 
     @staticmethod
     async def _collect_entities(uow: UnitOfWork, events: list[Event]) -> list[Entity]:
@@ -310,9 +331,10 @@ class ReplayService:
 
     @staticmethod
     async def _collect_memories(
-        uow: UnitOfWork, subject: SubjectRef
-    ) -> list[MemoryCopy]:
+        uow: UnitOfWork, subject: SubjectRef, as_of: datetime
+    ) -> tuple[list[MemoryCopy], list[ReplayStageError]]:
         collected: list[MemoryCopy] = []
+        errors: list[ReplayStageError] = []
         offset = 0
         while True:
             page = list(
@@ -323,6 +345,19 @@ class ReplayService:
             if not page:
                 break
             for memory in page:
+                if memory.created_at > as_of:
+                    continue
+                if memory.updated_at > as_of:
+                    errors.append(
+                        ReplayStageError(
+                            stage=ReplayStage.PROFILE,
+                            code="HISTORY_UNAVAILABLE",
+                            message=(
+                                "memory history at the requested as_of is unavailable"
+                            ),
+                        )
+                    )
+                    continue
                 evidence_ids = await uow.memories.list_evidence_ids(subject, memory.id)
                 evidence: list[Evidence] = []
                 for evidence_id in evidence_ids:
@@ -333,7 +368,7 @@ class ReplayService:
             if len(page) < 200:
                 break
             offset += len(page)
-        return collected
+        return collected, errors
 
     @staticmethod
     def _input_digest(events: list[Event]) -> str:

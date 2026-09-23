@@ -6,18 +6,26 @@ from typing import Any
 
 import pytest
 
-from personalization_core.application.dto import EventIngestionInput
+from personalization_core.application.dto import EventIngestionInput, MemoryCreateInput
 from personalization_core.application.event_service import EventService
 from personalization_core.application.feature_service import FeatureService
 from personalization_core.application.inference_policy import (
     InferencePipelineConfig,
     PluginRef,
 )
+from personalization_core.application.memory_service import MemoryService
 from personalization_core.application.replay_service import ReplayService
 from personalization_core.application.subject_service import SubjectService
-from personalization_core.domain.enums import Polarity, ReplayMode, ReplayStage
+from personalization_core.domain.context import ContextRequest
+from personalization_core.domain.enums import (
+    MemoryKind,
+    Polarity,
+    ReplayMode,
+    ReplayStage,
+)
 from personalization_core.domain.events import Event, EventCreate
 from personalization_core.domain.features import FeatureObservationDraft
+from personalization_core.domain.memory import PreferenceTarget
 from personalization_core.domain.replay import ReplayRequest
 from personalization_core.plugins.registry import FeatureExtractorRegistry
 from tests.contract.repositories.suite import subject_ref
@@ -47,7 +55,16 @@ class TopicExtractor:
                 polarity=Polarity.POSITIVE,
                 confidence=1.0,
                 occurred_at=event.occurred_at,
-            )
+            ),
+            FeatureObservationDraft(
+                dimension="format",
+                value_key="video",
+                value={"label": "Video"},
+                score=1.0,
+                polarity=Polarity.POSITIVE,
+                confidence=1.0,
+                occurred_at=event.occurred_at,
+            ),
         ]
 
 
@@ -182,6 +199,42 @@ async def test_unknown_pipeline_version_is_reported_unreplayable() -> None:
 
 
 @pytest.mark.asyncio
+async def test_unknown_context_policy_is_reported_unreplayable() -> None:
+    live = InMemoryUnitOfWorkFactory()
+    ref = subject_ref()
+    await seed_events(live, ref, 1)
+
+    report = await make_replay(live).replay(
+        ref,
+        _request(
+            context_policy_version="context-policy-1.0",
+            context_request=ContextRequest(subject=ref),
+        ),
+    )
+
+    assert report.replayable is False
+    assert report.context_digest is None
+    assert any(
+        error.stage is ReplayStage.CONTEXT and error.code == "UNKNOWN_CONTEXT_POLICY"
+        for error in report.errors
+    )
+
+
+@pytest.mark.asyncio
+async def test_multiple_requested_dimensions_are_all_rebuilt() -> None:
+    live = InMemoryUnitOfWorkFactory()
+    ref = subject_ref()
+    await seed_events(live, ref, 1)
+
+    report = await make_replay(live).replay(
+        ref, _request(dimensions=["topic", "format"])
+    )
+
+    assert report.replayable is True
+    assert report.feature_count == 2
+
+
+@pytest.mark.asyncio
 async def test_replay_reads_only_the_requested_subject() -> None:
     live = InMemoryUnitOfWorkFactory()
     subject_a = subject_ref(tenant="t-a")
@@ -192,6 +245,29 @@ async def test_replay_reads_only_the_requested_subject() -> None:
     report = await make_replay(live).replay(subject_a, _request())
 
     assert report.event_count == 2
+
+
+@pytest.mark.asyncio
+async def test_replay_excludes_memories_created_after_as_of() -> None:
+    live = InMemoryUnitOfWorkFactory()
+    ref = subject_ref()
+    await SubjectService(live, FakeClock(NOW)).create_or_get_subject(ref)
+    memories = MemoryService(live, FakeClock(NOW), SubjectService(live, FakeClock(NOW)))
+    await memories.add_memory(
+        ref,
+        MemoryCreateInput(
+            key="explicit:topic:future",
+            kind=MemoryKind.PREFERENCE,
+            content="future preference",
+            target=PreferenceTarget(dimension="topic", value_key="future"),
+            polarity=Polarity.POSITIVE,
+        ),
+    )
+
+    report = await make_replay(live).replay(ref, _request(as_of=NOW.replace(hour=10)))
+
+    assert report.replayable is True
+    assert report.profile_count == 0
 
 
 @pytest.mark.asyncio

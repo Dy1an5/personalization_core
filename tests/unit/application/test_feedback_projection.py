@@ -189,3 +189,20 @@ async def test_projected_memory_is_bound_to_correction_event_evidence() -> None:
     async with factory() as uow:
         evidence_ids = list(await uow.memories.list_evidence_ids(ref, result.memory.id))
     assert len(evidence_ids) == 1
+
+
+@pytest.mark.asyncio
+async def test_projection_rolls_back_feedback_event_if_memory_write_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service, memories, factory = make_service()
+
+    async def fail_memory_write(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("simulated memory write failure")
+
+    monkeypatch.setattr(memories, "add_memory_in_uow", fail_memory_write)
+    with pytest.raises(RuntimeError, match="simulated memory write failure"):
+        await service.record(subject_ref(), correction())
+
+    assert factory.store.events == {}
+    assert factory.store.memories == {}
