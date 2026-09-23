@@ -18,13 +18,19 @@ PERSONALIZATION_DB=/tmp/demo.sqlite LOCAL_WEB_PORT=8010 \
   uv run personalization-core-web
 ```
 
-The page writes `Event` facts with a tenant, namespace, subject, event type,
-source, idempotency key, timestamp, polarity, value, schema version and JSON
-properties. The timestamp and idempotency key are generated and displayed in
-the form automatically. A separate Memory form accepts a key, kind, content,
-polarity, scope and confidence. The page then shows Events, Memories, Feature
-States and the latest Profile for the same subject scope. The local worker is
-enabled so feature jobs created by ingestion can be processed automatically.
+The page writes `Event` facts and `Memory` records in two side-by-side columns;
+fields within each form are arranged vertically. Tenant, namespace and subject
+are entered independently for each form. Source, schema version, idempotency
+key, timestamp, actor and reason are displayed as grey, non-editable fields
+because the page supplies them automatically.
+
+The data area below the forms shows Events, Memories, Feature States and the
+latest Profile for the selected subject. Record tables include every returned
+field, including fields whose value is `null`, so the local SQLite data can be
+inspected without hiding columns.
+
+The local worker is enabled so feature jobs created by ingestion can be
+processed automatically.
 
 This factory is intended for local development. It binds to `127.0.0.1` by
 default and should not be exposed publicly without adding an authentication

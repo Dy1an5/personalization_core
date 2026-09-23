@@ -79,6 +79,10 @@ async def _test_local_web_ingests_and_reads_subject_data() -> None:
     assert "写入 Event" in home.text
     assert "写入 Memory" in home.text
     assert "setAutoDefaults" in home.text
+    assert 'class="input-grid"' in home.text
+    assert 'name="source" value="manual-web" disabled' in home.text
+    assert 'name="schema_version" value="1" disabled' in home.text
+    assert 'name="actor" value="user" disabled' in home.text
     assert created.status_code == 200
     assert created.json()["data"]["status"] == "created"
     assert memory.status_code == 200
@@ -86,7 +90,9 @@ async def _test_local_web_ingests_and_reads_subject_data() -> None:
     assert data.status_code == 200
     assert data.json()["data"]["events"][0]["event_type"] == "article.viewed"
     assert data.json()["data"]["events"][0]["properties"] == {"topic": "python"}
+    assert data.json()["data"]["events"][0]["value"] is None
     assert data.json()["data"]["memories"][0]["key"] == "favorite.topic"
+    assert data.json()["data"]["memories"][0]["scope_value"] is None
 
 
 def test_local_web_repairs_legacy_schema_marker(tmp_path: Path) -> None:

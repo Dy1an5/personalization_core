@@ -112,8 +112,8 @@ class LocalMemoryRequest(BaseModel):
         return subject, memory
 
 
-def _model_json(value: Any) -> Any:
-    return jsonable_encoder(value, exclude_none=True)
+def _model_json(value: Any, *, exclude_none: bool = True) -> Any:
+    return jsonable_encoder(value, exclude_none=exclude_none)
 
 
 def _empty_data() -> dict[str, Any]:
@@ -185,10 +185,10 @@ async def local_data(
     return JSONResponse(
         {
             "data": {
-                "events": _model_json(events.items),
-                "memories": _model_json(memories.items),
-                "feature_states": _model_json(feature_states),
-                "profile": _model_json(profile),
+                "events": _model_json(events.items, exclude_none=False),
+                "memories": _model_json(memories.items, exclude_none=False),
+                "feature_states": _model_json(feature_states, exclude_none=False),
+                "profile": _model_json(profile, exclude_none=False),
             }
         }
     )
@@ -204,52 +204,64 @@ LOCAL_WEB_HTML = """<!doctype html>
     :root { color-scheme: light; font-family: Inter, system-ui, sans-serif; background: #f5f7fb; color: #172033; }
     body { max-width: 1280px; margin: 0 auto; padding: 32px 20px 64px; }
     h1 { margin-bottom: 6px; } h2 { margin-top: 0; }
-    .muted { color: #68738a; } .grid { display: grid; grid-template-columns: minmax(340px, 0.8fr) minmax(480px, 1.2fr); gap: 20px; align-items: start; }
+    .muted { color: #68738a; } .input-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
     section { background: white; border: 1px solid #e1e6ef; border-radius: 14px; padding: 20px; box-shadow: 0 4px 16px #1720330b; margin-top: 20px; }
-    label { display: block; font-size: 13px; font-weight: 650; margin: 12px 0 5px; } input, select, textarea { width: 100%; box-sizing: border-box; border: 1px solid #cbd3e1; border-radius: 8px; padding: 9px 10px; font: inherit; } textarea { min-height: 110px; font-family: ui-monospace, monospace; }
-    .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } button { border: 0; border-radius: 8px; padding: 10px 14px; margin-top: 16px; background: #315efb; color: white; font-weight: 700; cursor: pointer; } button.secondary { background: #e9eefc; color: #2444a8; }
+    label { display: block; font-size: 13px; font-weight: 650; margin: 12px 0 5px; } input, select, textarea { width: 100%; box-sizing: border-box; border: 1px solid #cbd3e1; border-radius: 8px; padding: 9px 10px; font: inherit; } input:disabled, select:disabled, textarea:disabled { background: #eef1f5; color: #7b8494; cursor: not-allowed; opacity: 1; } textarea { min-height: 110px; font-family: ui-monospace, monospace; }
+    button { border: 0; border-radius: 8px; padding: 10px 14px; margin-top: 16px; background: #315efb; color: white; font-weight: 700; cursor: pointer; } button.secondary { background: #e9eefc; color: #2444a8; }
     .status { min-height: 24px; margin-top: 12px; white-space: pre-wrap; } .ok { color: #147a45; } .error { color: #b42318; }
     .table-wrap { overflow-x: auto; } table { width: 100%; border-collapse: collapse; font-size: 13px; } th, td { text-align: left; vertical-align: top; padding: 9px 7px; border-bottom: 1px solid #edf0f5; } th { color: #68738a; font-size: 12px; } code, pre { white-space: pre-wrap; word-break: break-word; } .empty { color: #8993a6; padding: 12px 0; }
-    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+    @media (max-width: 900px) { .input-grid { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
   <h1>Personalization Core</h1>
   <p class="muted">本地 SQLite 手动录入与查看工具。页面只建议绑定 localhost 使用。</p>
-  <div class="grid">
+  <div class="input-grid">
     <section>
       <h2>写入 Event</h2>
       <form id="event-form">
-        <div class="two"><div><label>Tenant ID</label><input name="tenant_id" value="local" required></div><div><label>Namespace</label><input name="namespace" value="default" required></div></div>
+        <label>Tenant ID</label><input name="tenant_id" value="local" required>
+        <label>Namespace</label><input name="namespace" value="default" required>
         <label>Subject ID</label><input name="subject_id" placeholder="user-001" required>
-        <div class="two"><div><label>Event type</label><input name="event_type" value="article.viewed" required></div><div><label>Source</label><input name="source" value="manual-web" required></div></div>
-        <div class="two"><div><label>Idempotency key</label><input name="idempotency_key" required></div><div><label>Schema version</label><input name="schema_version" value="1" required></div></div>
-        <div class="two"><div><label>Occurred at</label><input name="occurred_at" type="datetime-local"></div><div><label>Value (optional)</label><input name="value" type="number" step="any"></div></div>
+        <label>Event type</label><input name="event_type" value="article.viewed" required>
+        <label>Source（自动设置）</label><input name="source" value="manual-web" disabled>
+        <label>Idempotency key（自动生成）</label><input name="idempotency_key" disabled>
+        <label>Schema version（自动设置）</label><input name="schema_version" value="1" disabled>
+        <label>Occurred at（自动设置）</label><input name="occurred_at" type="datetime-local" disabled>
+        <label>Value (optional)</label><input name="value" type="number" step="any">
         <label>Polarity</label><select name="polarity"><option value="unknown">unknown</option><option value="positive">positive</option><option value="neutral">neutral</option><option value="negative">negative</option></select>
         <label>Properties (JSON)</label><textarea name="properties">{"topic":"demo"}</textarea>
         <button type="submit">写入 Core</button>
         <div id="form-status" class="status"></div>
       </form>
-      <hr>
+    </section>
+    <section>
       <h2>写入 Memory</h2>
-      <p class="muted">使用上方相同的 tenant / namespace / subject。</p>
       <form id="memory-form">
-        <div class="two"><div><label>Key</label><input name="key" placeholder="favorite.topic" required></div><div><label>Kind</label><select name="kind"><option value="preference">preference</option><option value="constraint">constraint</option><option value="goal">goal</option><option value="fact">fact</option><option value="instruction">instruction</option></select></div></div>
+        <label>Tenant ID</label><input name="tenant_id" value="local" required>
+        <label>Namespace</label><input name="namespace" value="default" required>
+        <label>Subject ID</label><input name="subject_id" placeholder="user-001" required>
+        <label>Key</label><input name="key" placeholder="favorite.topic" required>
+        <label>Kind</label><select name="kind"><option value="preference">preference</option><option value="constraint">constraint</option><option value="goal">goal</option><option value="fact">fact</option><option value="instruction">instruction</option></select>
         <label>Content</label><input name="content" placeholder="喜欢 Python 相关内容" required>
-        <div class="two"><div><label>Polarity</label><select name="polarity"><option value="unknown">unknown</option><option value="positive">positive</option><option value="neutral">neutral</option><option value="negative">negative</option></select></div><div><label>Confidence</label><input name="confidence" type="number" min="0" max="1" step="0.01" value="1"></div></div>
-        <div class="two"><div><label>Scope</label><select name="scope"><option value="global">global</option><option value="use_case">use_case</option><option value="topic">topic</option><option value="entity">entity</option></select></div><div><label>Scope value (optional)</label><input name="scope_value"></div></div>
+        <label>Polarity</label><select name="polarity"><option value="unknown">unknown</option><option value="positive">positive</option><option value="neutral">neutral</option><option value="negative">negative</option></select>
+        <label>Confidence</label><input name="confidence" type="number" min="0" max="1" step="0.01" value="1">
+        <label>Scope</label><select name="scope"><option value="global">global</option><option value="use_case">use_case</option><option value="topic">topic</option><option value="entity">entity</option></select>
+        <label>Scope value (optional)</label><input name="scope_value">
+        <label>Actor（自动设置）</label><input name="actor" value="user" disabled>
+        <label>Reason（自动设置）</label><input name="reason" value="manual web memory" disabled>
         <button type="submit">写入 Memory</button>
         <div id="memory-status" class="status"></div>
       </form>
     </section>
-    <section>
+  </div>
+  <section class="data-section">
       <h2>查看当前 Subject</h2>
-      <p class="muted">读取和写入使用上方相同的 tenant / namespace / subject。</p>
+      <p class="muted">刷新时默认读取 Event 表单中的 tenant / namespace / subject。</p>
       <button class="secondary" id="refresh" type="button">刷新 SQLite 数据</button>
       <div id="data-status" class="status"></div>
       <div id="data"></div>
-    </section>
-  </div>
+  </section>
   <script>
     const form = document.querySelector('#event-form');
     const status = document.querySelector('#form-status');
@@ -258,21 +270,22 @@ LOCAL_WEB_HTML = """<!doctype html>
     const dataStatus = document.querySelector('#data-status');
     const dataEl = document.querySelector('#data');
     const esc = value => String(value ?? '').replace(/[&<>'"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[ch]));
-    const readScope = () => Object.fromEntries(['tenant_id','namespace','subject_id'].map(k => [k, form.elements[k].value.trim()]));
-    const json = value => esc(JSON.stringify(value ?? {}, null, 2));
-    const table = (title, columns, rows) => `<h3>${title} (${rows.length})</h3>${rows.length ? `<div class="table-wrap"><table><thead><tr>${columns.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${columns.map(c => `<td>${c[1](row)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<div class="empty">暂无数据</div>'}`;
+    const readScope = sourceForm => Object.fromEntries(['tenant_id','namespace','subject_id'].map(k => [k, sourceForm.elements[k].value.trim()]));
+    const json = value => esc(JSON.stringify(value, null, 2));
+    const cell = value => { if (value === null) return 'null'; if (value !== null && typeof value === 'object') return `<code>${json(value)}</code>`; return esc(value); };
+    const recordTable = (title, rows) => { const keys = [...new Set(rows.flatMap(row => Object.keys(row)))]; return `<h3>${title} (${rows.length})</h3>${rows.length ? `<div class="table-wrap"><table><thead><tr>${keys.map(key => `<th>${esc(key)}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${keys.map(key => `<td>${cell(row[key])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<div class="empty">暂无数据</div>'}; };
     const localDateTimeValue = () => { const now = new Date(); const pad = value => String(value).padStart(2, '0'); return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`; };
     const newIdempotencyKey = () => `manual-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const setAutoDefaults = () => { form.elements.occurred_at.value = localDateTimeValue(); form.elements.idempotency_key.value = newIdempotencyKey(); };
     setAutoDefaults();
     const render = value => {
-      dataEl.innerHTML = table('Events', [['时间', r => esc(r.occurred_at)], ['类型', r => esc(r.event_type)], ['来源', r => esc(r.source)], ['属性', r => `<code>${json(r.properties)}</code>`]], value.events)
-        + table('Memories', [['Key', r => esc(r.key)], ['Kind', r => esc(r.kind)], ['Content', r => esc(r.content)], ['Confidence', r => esc(r.confidence)]], value.memories)
-        + table('Feature States', [['Dimension', r => esc(r.dimension)], ['Value', r => esc(r.value_key)], ['Status', r => esc(r.status)], ['Score', r => esc(r.score)]], value.feature_states)
+      dataEl.innerHTML = recordTable('Events', value.events)
+        + recordTable('Memories', value.memories)
+        + recordTable('Feature States', value.feature_states)
         + (value.profile ? `<h3>Latest Profile</h3><pre>${json(value.profile)}</pre>` : '<h3>Latest Profile</h3><div class="empty">暂无 Profile</div>');
     };
-    async function refresh() {
-      const scope = readScope();
+    async function refresh(sourceForm = form) {
+      const scope = readScope(sourceForm);
       if (!scope.subject_id) { dataStatus.textContent = '请先填写 Subject ID'; dataStatus.className = 'status error'; return; }
       dataStatus.textContent = '读取中…'; dataStatus.className = 'status';
       const query = new URLSearchParams(scope);
@@ -283,18 +296,20 @@ LOCAL_WEB_HTML = """<!doctype html>
       event.preventDefault(); status.textContent = '写入中…'; status.className = 'status';
       const raw = Object.fromEntries(new FormData(form));
       let properties; try { properties = JSON.parse(raw.properties || '{}'); } catch { status.textContent = 'Properties 必须是合法 JSON'; status.className = 'status error'; return; }
-      const payload = {...readScope(), event_type: raw.event_type.trim(), source: raw.source.trim(), idempotency_key: raw.idempotency_key.trim(), schema_version: raw.schema_version.trim(), polarity: raw.polarity, properties};
+      const field = name => form.elements[name].value;
+      const payload = {...readScope(form), event_type: field('event_type').trim(), source: field('source').trim(), idempotency_key: field('idempotency_key').trim(), schema_version: field('schema_version').trim(), polarity: raw.polarity, properties};
       if (raw.value !== '') payload.value = Number(raw.value);
-      if (raw.occurred_at) payload.occurred_at = new Date(raw.occurred_at).toISOString();
+      const occurredAt = field('occurred_at');
+      if (occurredAt) payload.occurred_at = new Date(occurredAt).toISOString();
       try { const response = await fetch('/ui/ingest', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)}); const body = await response.json(); if (!response.ok) throw new Error(body.detail || body.error?.message || '写入失败'); status.textContent = `写入成功：${body.data.status} · ${body.data.event.id}`; status.className = 'status ok'; setAutoDefaults(); await refresh(); }
       catch (error) { status.textContent = error.message; status.className = 'status error'; }
     });
     memoryForm.addEventListener('submit', async event => {
       event.preventDefault(); memoryStatus.textContent = '写入中…'; memoryStatus.className = 'status';
       const raw = Object.fromEntries(new FormData(memoryForm));
-      const payload = {...readScope(), key: raw.key.trim(), kind: raw.kind, content: raw.content.trim(), polarity: raw.polarity, scope: raw.scope, confidence: Number(raw.confidence)};
+      const payload = {...readScope(memoryForm), key: raw.key.trim(), kind: raw.kind, content: raw.content.trim(), polarity: raw.polarity, scope: raw.scope, confidence: Number(raw.confidence), actor: memoryForm.elements.actor.value.trim(), reason: memoryForm.elements.reason.value.trim()};
       if (raw.scope_value.trim()) payload.scope_value = raw.scope_value.trim();
-      try { const response = await fetch('/ui/memory', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)}); const body = await response.json(); if (!response.ok) throw new Error(body.detail || body.error?.message || '写入 Memory 失败'); memoryStatus.textContent = `写入成功：${body.data.key}`; memoryStatus.className = 'status ok'; memoryForm.reset(); await refresh(); }
+      try { const response = await fetch('/ui/memory', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)}); const body = await response.json(); if (!response.ok) throw new Error(body.detail || body.error?.message || '写入 Memory 失败'); memoryStatus.textContent = `写入成功：${body.data.key}`; memoryStatus.className = 'status ok'; memoryForm.reset(); await refresh(memoryForm); }
       catch (error) { memoryStatus.textContent = error.message; memoryStatus.className = 'status error'; }
     });
     document.querySelector('#refresh').addEventListener('click', refresh);
