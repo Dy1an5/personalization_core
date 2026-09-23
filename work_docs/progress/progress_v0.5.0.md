@@ -8,10 +8,10 @@
 | --- | --- |
 | 当前版本 | v0.5.0 |
 | 主题 | 反馈、评估与可观测闭环 |
-| 计划进度 | 3/28 Step |
+| 计划进度 | 4/28 Step |
 | 当前 Phase | Phase 1：反馈事实与可观测追踪 |
-| 当前 Step | Step 1.1 完成 |
-| 下一步 | Step 1.2 — 接入反馈 Event 写入与作用域校验 |
+| 当前 Step | Step 1.2 完成 |
+| 下一步 | Step 1.3 — 定义 Context 使用与 Provider 执行摘要契约 |
 | 计划文件 | work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md |
 | 开发基线 | v0.4.0 ContextBundle、append-only Event、Feature/Profile 重建、Subject export/purge 和通用 evaluation |
 | 工作区状态 | 本计划初始化时 `git status --short --branch --untracked-files=all` 为干净 |
@@ -35,7 +35,7 @@
 ### Phase 1：反馈事实与可观测追踪
 
 - [x] Step 1.1 定义反馈 Event 结构和分类
-- [ ] Step 1.2 接入反馈 Event 写入与作用域校验
+- [x] Step 1.2 接入反馈 Event 写入与作用域校验
 - [ ] Step 1.3 定义 Context 使用与 Provider 执行摘要契约
 - [ ] Step 1.4 将调用追踪记录为追加式 Event
 - [ ] Step 1.5 扩展导出、删除与 purge 的追踪覆盖
@@ -132,6 +132,23 @@
   - `uv run pytest -q -m unit` → 1033 passed, 309 deselected。
   - `uv run ruff format --check src tests` → 270 files already formatted；`uv run ruff check src tests` → All checks passed；`uv run pyright src/personalization_core` → 0 errors。
   - `git diff --check` → 通过。
-- Commit message/hash：`feat(feedback): define feedback event contracts` / 见下方记录。
+- Commit message/hash：`feat(feedback): define feedback event contracts` / `b4216aa27e28812523198f7969c305d9ce1b78cd`。
 - 遗留问题：无。properties 8KiB 校验为纵深防御（各字段上限已把合法总量约束到 ~4KiB，最大合法 payload 测试确认 ≤8192）。
 - 下一步：Step 1.2 — 接入反馈 Event 写入与作用域校验（新增 `application/feedback_service.py` + unit/contract 测试）。
+
+### Step 1.2 — 接入反馈 Event 写入与作用域校验（2026-09-23）
+
+- 实际操作：新增应用服务把已校验的反馈事实经现有 `EventService` 落库为 append-only Event，复用其幂等与事务，并强制 `(tenant_id, namespace, subject_id)` 隔离；反馈不直接改 Profile。未新增专用表/migration，未暴露外部 API。
+- 涉及文件及作用：
+  - 新增 `src/personalization_core/application/feedback_service.py`：`FeedbackService.record(subject, payload)` 用 `payload.to_event_create()` 构造 `EventIngestionInput` 并委托 `EventService.ingest_event`；当 `trace_id` 存在时，先在 subject 作用域内用 `uow.events.get` 校验目标 Event 存在，跨作用域/缺失统一抛 `InvalidArgumentError`（不区分以杜绝存在性探测）；主体由服务参数注入，payload 不含 tenant。
+  - `src/personalization_core/application/__init__.py`：导出 `FeedbackService`（import 位置按 isort）。
+  - 新增 `tests/unit/application/test_feedback_service.py`：合法落库（event_type/schema_version/properties/event-backed evidence）、重复提交 replay、派生键 replay、同键不同内容 conflict、缺失 trace 拒绝、有效 trace 接受、跨作用域 trace 统一拒绝、跨 subject 不可见、纠正不改 envelope polarity。
+  - 新增 `tests/contract/test_feedback_service.py`：反馈可经 `get_by_idempotency_key`/`list` 取回且 schema_version 保留；他租户 `get`/`get_by_idempotency_key` 均 None。
+- 验证命令与结果：
+  - `uv run pytest -q tests/unit/application/test_feedback_service.py tests/contract/test_feedback_service.py tests/unit/application/test_event_service.py tests/contract/test_event_extensions.py` → 24 passed。
+  - `-m "unit or contract"` 全量回归 → 1223 passed, 130 deselected。
+  - `uv run ruff format --check src tests` → 273 files already formatted；`ruff check src tests` → All checks passed；`pyright src/personalization_core/application` 与新增两测试文件 → 0 errors；`git diff --check` 通过。
+- 关键语义确认：派生 `idempotency_key` 虽排除 metadata，但内容摘要含 properties，因此“相同键 + 不同内容”判为 CONFLICT，重试必须逐字节一致；已在测试与进度记录中体现。
+- Commit message/hash：`feat(feedback): persist scoped feedback events` / 见下方记录。
+- 遗留问题：无。trace 事件本体在 Step 1.4 落库后，Step 1.2 的存在性校验即对真实 trace 生效（当前用普通 Event 验证作用域判定逻辑）。
+- 下一步：Step 1.3 — 定义 Context 使用与 Provider 执行摘要契约（新增 `domain/traces.py` + 测试）。

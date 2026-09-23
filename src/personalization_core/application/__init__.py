@@ -25,6 +25,7 @@ from .feature_governance import (
     govern_feature_state,
 )
 from .feature_service import FeatureService
+from .feedback_service import FeedbackService
 from .inference_policy import (
     CandidatePromotionPolicy,
     InferencePipelineConfig,
@@ -59,6 +60,7 @@ __all__ = [
     "EventIngestionStatus",
     "EventPage",
     "EventService",
+    "FeedbackService",
     "FeatureProcessingResult",
     "FeatureProcessingOptions",
     "FeatureGovernanceDecision",
