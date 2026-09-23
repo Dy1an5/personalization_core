@@ -8,10 +8,10 @@
 | --- | --- |
 | 当前版本 | v0.5.0 |
 | 主题 | 反馈、评估与可观测闭环 |
-| 计划进度 | 4/28 Step |
+| 计划进度 | 5/28 Step |
 | 当前 Phase | Phase 1：反馈事实与可观测追踪 |
-| 当前 Step | Step 1.2 完成 |
-| 下一步 | Step 1.3 — 定义 Context 使用与 Provider 执行摘要契约 |
+| 当前 Step | Step 1.3 完成 |
+| 下一步 | Step 1.4 — 将调用追踪记录为追加式 Event |
 | 计划文件 | work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md |
 | 开发基线 | v0.4.0 ContextBundle、append-only Event、Feature/Profile 重建、Subject export/purge 和通用 evaluation |
 | 工作区状态 | 本计划初始化时 `git status --short --branch --untracked-files=all` 为干净 |
@@ -36,7 +36,7 @@
 
 - [x] Step 1.1 定义反馈 Event 结构和分类
 - [x] Step 1.2 接入反馈 Event 写入与作用域校验
-- [ ] Step 1.3 定义 Context 使用与 Provider 执行摘要契约
+- [x] Step 1.3 定义 Context 使用与 Provider 执行摘要契约
 - [ ] Step 1.4 将调用追踪记录为追加式 Event
 - [ ] Step 1.5 扩展导出、删除与 purge 的追踪覆盖
 - [ ] Step 1.6 将明确纠正写为有 Event 证据的显式 Memory
@@ -149,6 +149,23 @@
   - `-m "unit or contract"` 全量回归 → 1223 passed, 130 deselected。
   - `uv run ruff format --check src tests` → 273 files already formatted；`ruff check src tests` → All checks passed；`pyright src/personalization_core/application` 与新增两测试文件 → 0 errors；`git diff --check` 通过。
 - 关键语义确认：派生 `idempotency_key` 虽排除 metadata，但内容摘要含 properties，因此“相同键 + 不同内容”判为 CONFLICT，重试必须逐字节一致；已在测试与进度记录中体现。
-- Commit message/hash：`feat(feedback): persist scoped feedback events` / 见下方记录。
+- Commit message/hash：`feat(feedback): persist scoped feedback events` / `d9fa0054110913625e8d841177fef9ffb7eb2da8`。
 - 遗留问题：无。trace 事件本体在 Step 1.4 落库后，Step 1.2 的存在性校验即对真实 trace 生效（当前用普通 Event 验证作用域判定逻辑）。
 - 下一步：Step 1.3 — 定义 Context 使用与 Provider 执行摘要契约（新增 `domain/traces.py` + 测试）。
+
+### Step 1.3 — 定义 Context 使用与 Provider 执行摘要契约（2026-09-23）
+
+- 实际操作：新增无敏感正文的调用追踪 domain payload，冻结 Context usage 与 Provider execution 的字段白名单、大小上限与 canonical digest 规范；不写 Event、不改 ContextService、不做调用方自动埋点。
+- 涉及文件及作用：
+  - `src/personalization_core/domain/enums.py`：新增 `TraceStatus`（ok/error/skipped）。
+  - 新增 `src/personalization_core/domain/traces.py`：`ContextUsageTrace`（trace_id 归一 UUID、Context 算法/策略版本、as_of、memory_ids/evidence_ids/feature_state_keys 去重+排序+≤100、section_counts ≤10 非负、bundle_digest 64hex）与 `ProviderExecutionTrace`（trace_id/context_trace_id、provider name/version、input contract version、status、error_code 仅 error 时且 error 必填、result_digest、result_summary ≤16 键/值有界、无正文）；共享 `_TraceBase` 做 properties ≤8KiB 与 `canonical_digest()`（`canonical_json_bytes`，排序列表 → 跨进程稳定）。常量 event_type/schema_version 串。
+  - `domain/__init__.py`：导出 `ContextUsageTrace`/`ProviderExecutionTrace`/`TraceStatus`，`__all__` 保持字母序。
+  - `tests/unit/domain/test_public_api.py`、`tests/unit/domain/test_strict_models.py`：登记新模型/枚举进冻结快照与 `VALUE_PAYLOADS`。
+  - 新增 `tests/unit/domain/test_traces.py`：digest 与 id 顺序无关/确定性、空引用、列表上限与去重、section_counts 排序/非负/上限、UUID、digest 格式、未知版本/额外字段（raw_response）拒绝、status↔error_code 一致、skipped 免 digest、result_summary 非有限/超长/超键拒绝、无正文字段。
+- 验证命令与结果：
+  - `uv run pytest -q tests/unit/domain/test_traces.py tests/unit/domain/test_public_api.py tests/unit/domain/test_strict_models.py` → 136 passed。
+  - `-m "unit or contract"` → 1246 passed, 130 deselected。
+  - `ruff format --check src tests` → 275 files already formatted；`ruff check src tests` → All checks passed；`pyright src/personalization_core/domain tests/unit/domain/test_traces.py` → 0 errors；`git diff --check` 通过。
+- Commit message/hash：`feat(trace): define privacy-safe execution traces` / 见下方记录。
+- 遗留问题：无。canonical digest 依赖 id 列表在验证期已排序去重；调用方产生 bundle_digest/result_digest 需自行按 §5 canonical 规范，Step 1.4 仅存取不重算。
+- 下一步：Step 1.4 — 将调用追踪记录为追加式 Event（新增 `application/trace_service.py` + 查询扩展 + 测试）。

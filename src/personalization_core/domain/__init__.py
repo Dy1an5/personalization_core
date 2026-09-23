@@ -40,6 +40,7 @@ from .enums import (
     MemoryState,
     MemoryTransitionType,
     Polarity,
+    TraceStatus,
 )
 from .errors import (
     DomainError,
@@ -83,6 +84,7 @@ from .memory import (
     supersede_memory,
 )
 from .profile import ProfileCandidate
+from .traces import ContextUsageTrace, ProviderExecutionTrace
 from .types import JsonValue, UtcDatetime
 
 __all__ = [
@@ -106,6 +108,7 @@ __all__ = [
     "ContextSourceSummary",
     "ContextTruncation",
     "ContextTruncationReason",
+    "ContextUsageTrace",
     "DomainError",
     "DomainModel",
     "EntityNotFoundError",
@@ -144,6 +147,7 @@ __all__ = [
     "PreferenceTarget",
     "ProcessingFailedError",
     "ProfileCandidate",
+    "ProviderExecutionTrace",
     "ProviderInvalidResponseError",
     "ProviderNetworkError",
     "ProviderTimeoutError",
@@ -155,6 +159,7 @@ __all__ = [
     "SubjectRef",
     "TenantId",
     "TenantScopeViolationError",
+    "TraceStatus",
     "UtcDatetime",
     "confirm_memory",
     "context_request_digest",

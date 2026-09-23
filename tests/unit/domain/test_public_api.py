@@ -44,6 +44,7 @@ EXPECTED_PUBLIC_API: Final = frozenset(
         "ContextSourceSummary",
         "ContextTruncation",
         "ContextTruncationReason",
+        "ContextUsageTrace",
         # types
         "JsonValue",
         "UtcDatetime",
@@ -71,6 +72,8 @@ EXPECTED_PUBLIC_API: Final = frozenset(
         "MemoryTransitionType",
         "Polarity",
         "ProfileCandidate",
+        "ProviderExecutionTrace",
+        "TraceStatus",
         # memory models and operations
         "MemoryCandidate",
         "MemoryConflict",

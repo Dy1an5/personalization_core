@@ -24,6 +24,12 @@ class FeedbackAssertion(StrEnum):
     NEGATE = "negate"
 
 
+class TraceStatus(StrEnum):
+    OK = "ok"
+    ERROR = "error"
+    SKIPPED = "skipped"
+
+
 class FeatureStateStatus(StrEnum):
     CANDIDATE = "candidate"
     ESTABLISHED = "established"

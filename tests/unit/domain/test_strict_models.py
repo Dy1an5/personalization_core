@@ -34,6 +34,7 @@ from personalization_core.domain.enums import (
     MemoryTransitionType,
     Polarity,
     ResolutionType,
+    TraceStatus,
 )
 from personalization_core.domain.features import (
     FeatureConfidence,
@@ -59,6 +60,10 @@ from personalization_core.domain.memory import (
     PreferenceTarget,
 )
 from personalization_core.domain.profile import ProfileCandidate
+from personalization_core.domain.traces import (
+    ContextUsageTrace,
+    ProviderExecutionTrace,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -351,6 +356,22 @@ VALUE_PAYLOADS: Final[dict[type[BaseModel], dict[str, object]]] = {
         "feedback_kind": FeedbackKind.REJECTED,
         "source": "app-ui",
         "idempotency_key": "fb-1",
+        "occurred_at": NOW,
+    },
+    ContextUsageTrace: {
+        "trace_id": str(uuid4()),
+        "context_algorithm_version": "context-resolver-2.0",
+        "context_policy_version": "context-policy-2.0",
+        "as_of": NOW,
+        "bundle_digest": "0" * 64,
+        "occurred_at": NOW,
+    },
+    ProviderExecutionTrace: {
+        "trace_id": str(uuid4()),
+        "provider_name": "example",
+        "provider_version": "1.0",
+        "input_contract_version": "context-usage-trace-1.0",
+        "status": TraceStatus.OK,
         "occurred_at": NOW,
     },
 }
