@@ -53,16 +53,26 @@ from .models import (
     MetricResult,
     PreferenceInferenceCase,
     PreferenceLabel,
+    ProviderComparisonReport,
     ProviderComparisonSpec,
     ProviderRunRecord,
+    ProviderScore,
     RelevanceLabel,
 )
+from .report import (
+    render_json,
+    render_markdown,
+    render_provider_comparison_markdown,
+    report_as_dict,
+)
 from .runner import (
+    compare_providers,
     default_context_dataset_path,
     default_dataset_path,
     load_context_dataset,
     load_dataset,
     run_evaluation,
+    source_hash_of,
 )
 
 __all__ = [
@@ -79,9 +89,17 @@ __all__ = [
     "MetricResult",
     "PreferenceInferenceCase",
     "PreferenceLabel",
+    "ProviderComparisonReport",
     "ProviderComparisonSpec",
     "ProviderRunRecord",
+    "ProviderScore",
     "RelevanceLabel",
+    "compare_providers",
+    "render_json",
+    "render_markdown",
+    "render_provider_comparison_markdown",
+    "report_as_dict",
+    "source_hash_of",
     "candidate_gate_accuracy",
     "brier_score",
     "calibration_bins",

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from .models import EvaluationReport
+from .models import EvaluationReport, ProviderComparisonReport
 
 
 def render_json(report: EvaluationReport) -> str:
@@ -74,3 +74,30 @@ def report_as_dict(report: EvaluationReport) -> dict[str, object]:
     """Return a JSON-compatible mapping for callers that need structured output."""
 
     return json.loads(render_json(report))
+
+
+def render_provider_comparison_markdown(
+    report: ProviderComparisonReport,
+) -> str:
+    """Render a fair provider comparison. No provider inputs or outputs are shown."""
+
+    lines = [
+        f"# Provider comparison: {report.metric}",
+        "",
+        f"Data source: `{report.data_source}` "
+        "(offline; never a proxy for online effect)",
+        f"Dataset version: `{report.dataset_version}` "
+        f"| Contract: `{report.contract_version}`",
+        f"Target: **{report.target:.6f}** | Cases: **{report.case_count}**",
+        "",
+        "| Rank | Provider | Score | Pass | Eval | Fail | Skip | Miss |",
+        "| ---: | --- | ---: | --- | ---: | ---: | ---: | ---: |",
+    ]
+    for rank, score in enumerate(report.scores, start=1):
+        lines.append(
+            f"| {rank} | {score.provider_name}@{score.provider_version} | "
+            f"{score.score:.6f} | {'PASS' if score.passed else 'FAIL'} | "
+            f"{score.cases_evaluated} | {score.cases_failed} | "
+            f"{score.cases_skipped} | {score.cases_missing} |"
+        )
+    return "\n".join(lines) + "\n"

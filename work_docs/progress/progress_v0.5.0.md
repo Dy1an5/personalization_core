@@ -8,10 +8,10 @@
 | --- | --- |
 | 当前版本 | v0.5.0 |
 | 主题 | 反馈、评估与可观测闭环 |
-| 计划进度 | 18/28 Step |
+| 计划进度 | 19/28 Step |
 | 当前 Phase | Phase 4：Provider 对比与线上反馈评测 |
-| 当前 Step | Step 4.1 完成 |
-| 下一步 | Step 4.2 — 实现不绑定厂商的 Provider 对比评测执行器 |
+| 当前 Step | Step 4.2 完成 |
+| 下一步 | Step 4.3 — 定义线上反馈评测窗口和聚合指标 |
 | 计划文件 | work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md |
 | 开发基线 | v0.4.0 ContextBundle、append-only Event、Feature/Profile 重建、Subject export/purge 和通用 evaluation |
 | 工作区状态 | 本计划初始化时 `git status --short --branch --untracked-files=all` 为干净 |
@@ -59,7 +59,7 @@
 ### Phase 4：Provider 对比与线上反馈评测
 
 - [x] Step 4.1 定义 Provider 对比输入、运行记录与公平比较规则
-- [ ] Step 4.2 实现不绑定厂商的 Provider 对比评测执行器
+- [x] Step 4.2 实现不绑定厂商的 Provider 对比评测执行器
 - [ ] Step 4.3 定义线上反馈评测窗口和聚合指标
 - [ ] Step 4.4 实现线上反馈指标查询与租户隔离
 
@@ -375,6 +375,23 @@
   - `uv run pytest -q tests/unit/evaluation/test_v050_provider_comparison_models.py` → 9 passed；`tests/evaluation tests/unit/evaluation` 回归通过。
   - `-m "unit or contract"` → 1338 passed, 145 deselected。
   - `ruff format --check`/`ruff check src tests` 通过；`pyright`（evaluation + 新测试）→ 0 errors；`git diff --check` 通过。
-- Commit message/hash：`feat(evaluation): define provider comparison records` / 见下方记录。
+- Commit message/hash：`feat(evaluation): define provider comparison records` / 短 hash `e53b743`。
 - 遗留问题：无。执行器在 Step 4.2。
 - 下一步：Step 4.2 — 实现不绑定厂商的 Provider 对比评测执行器。
+
+### Step 4.2 — 实现不绑定厂商的 Provider 对比评测执行器（2026-09-23）
+
+- 实际操作：实现纯输入、完全离线的 Provider 对比执行器（无网络/SDK/并发/重试/密钥/自动选赢家/流量切换）；调用方适配器产出的 `ProviderRunRecord` 经同一 `ProviderComparisonSpec` 公平比较。
+- 涉及文件及作用：
+  - `evaluation/models.py`：新增 `ProviderScore`（provider 描述符、input_contract_version、score∈[0,1]、passed、cases_evaluated/failed/skipped/missing、`descriptor` 属性）、`ProviderComparisonReport`（dataset/contract/metric/target/case_count/data_source=offline/scores(min1)/ranking，provider 描述符唯一）；`__all__` 加 2 名。
+  - `evaluation/runner.py`：`compare_providers(spec, gold, records)`：按 (name,version) 分组；case 对齐（record.case_id 必须 ∈ spec.case_ids，contract 必须 = spec.contract_version，重复 record 报错）；每 provider 在**同一** case 集上算 F1，error/skipped/missing 均按 miss 计入 fn（失败 Provider 不被丢弃）；stable tie-break (-score,name,version)；产出 report（无 predicted 正文）。
+  - `evaluation/report.py`：`render_provider_comparison_markdown`（rank/provider/score/pass + 状态计数，不含原文）。
+  - `evaluation/__init__.py`：导出 `compare_providers`/`ProviderScore`/`ProviderComparisonReport`/`render_*`/`report_as_dict`/`source_hash_of`。
+  - 新增 `tests/evaluation/test_v050_provider_comparison.py`：完全 vs 部分 provider 离线打分、tie-break 稳定、missing 计 miss 不丢弃、未知 case 拒绝、重复 record 拒绝、predicted 正文不进 report json/markdown。
+- 验证命令与结果：
+  - `uv run pytest -q tests/evaluation/test_v050_provider_comparison.py` → 6 passed；`tests/evaluation` 回归通过。
+  - `-m "unit or contract"` → 1344 passed, 145 deselected。
+  - `ruff format --check`/`ruff check src tests` 通过；`pyright src/personalization_core/evaluation tests/.../test_v050_provider_comparison.py` → 0 errors；`git diff --check` 通过。
+- Commit message/hash：`feat(evaluation): compare provider outputs offline` / 见下方记录。
+- 遗留问题：无。Provider 结果只读比较，不回写 Core profile。
+- 下一步：Step 4.3 — 定义线上反馈评测窗口和聚合指标。

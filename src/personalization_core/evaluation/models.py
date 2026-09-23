@@ -421,6 +421,41 @@ class ProviderComparisonSpec(_EvaluationModel):
         return self
 
 
+class ProviderScore(_EvaluationModel):
+    """A single provider's fair-comparison result; carries no raw outputs."""
+
+    provider_name: NonEmptyString
+    provider_version: NonEmptyString
+    input_contract_version: NonEmptyString
+    score: float = Field(ge=0.0, le=1.0, allow_inf_nan=False)
+    passed: bool
+    cases_evaluated: int = Field(ge=0, strict=True)
+    cases_failed: int = Field(ge=0, strict=True)
+    cases_skipped: int = Field(ge=0, strict=True)
+    cases_missing: int = Field(ge=0, strict=True)
+
+    @property
+    def descriptor(self) -> str:
+        return f"{self.provider_name}@{self.provider_version}"
+
+
+class ProviderComparisonReport(_EvaluationModel):
+    dataset_version: NonEmptyString
+    contract_version: NonEmptyString
+    metric: NonEmptyString
+    target: float = Field(ge=0.0, le=1.0, allow_inf_nan=False)
+    case_count: int = Field(ge=1, strict=True)
+    data_source: NonEmptyString = "offline"
+    scores: list[ProviderScore] = Field(min_length=1)
+    ranking: list[NonEmptyString] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_case(self) -> Self:
+        descriptors = [score.descriptor for score in self.scores]
+        _require_unique(descriptors, "provider descriptors")
+        return self
+
+
 class EvaluationDataset(_EvaluationModel):
     dataset_name: NonEmptyString = "evaluation"
     dataset_version: NonEmptyString = "legacy-1"
@@ -613,9 +648,11 @@ __all__ = [
     "PreferenceLabel",
     "ProfileCase",
     "ProfilePreference",
+    "ProviderComparisonReport",
     "ProviderComparisonSpec",
     "ProviderFailureCase",
     "ProviderRunRecord",
+    "ProviderScore",
     "RelevanceLabel",
     "RetrievalCase",
     "TenantIsolationCase",

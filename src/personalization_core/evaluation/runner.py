@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
+
+from personalization_core.domain.enums import TraceStatus
 
 from .metrics import (
     brier_score,
@@ -44,6 +46,10 @@ from .models import (
     EvaluationReport,
     InferenceBaselineCase,
     MetricResult,
+    ProviderComparisonReport,
+    ProviderComparisonSpec,
+    ProviderRunRecord,
+    ProviderScore,
 )
 
 _DATASET_PATH = Path(__file__).with_name("datasets") / "minimal.json"
@@ -252,3 +258,97 @@ def _calibration(cases: Sequence[InferenceBaselineCase]) -> list[CalibrationBin]
             )
         )
     return result
+
+
+def compare_providers(
+    spec: ProviderComparisonSpec,
+    gold: Mapping[str, Sequence[str]],
+    records: Sequence[ProviderRunRecord],
+) -> ProviderComparisonReport:
+    """Fairly compare caller-supplied provider outputs, fully offline.
+
+    Every provider is scored over the exact same ``spec.case_ids`` and gold labels.
+    A provider that errors, skips, or omits a case is penalised (that case counts as
+    a miss) but never dropped, and the raw predicted labels are never surfaced — only
+    counts, status tallies and the aggregate score appear in the report.
+    """
+
+    case_ids = list(spec.case_ids)
+    grouped: dict[tuple[str, str], dict[str, ProviderRunRecord]] = {}
+    for record in records:
+        if record.case_id not in case_ids:
+            raise ValueError(f"record for unknown case: {record.case_id}")
+        if record.input_contract_version != spec.contract_version:
+            raise ValueError(
+                "record contract version does not match the comparison contract"
+            )
+        provider = (record.provider_name, record.provider_version)
+        bucket = grouped.setdefault(provider, {})
+        if record.case_id in bucket:
+            raise ValueError(
+                f"duplicate record for {record.provider_name} on case {record.case_id}"
+            )
+        bucket[record.case_id] = record
+
+    if not grouped:
+        raise ValueError("provider comparison requires at least one provider record")
+
+    scores: list[ProviderScore] = []
+    for (name, version), by_case in grouped.items():
+        representative = next(iter(by_case.values()))
+        tp = fp = fn = 0
+        evaluated = failed = skipped = missing = 0
+        for case_id in case_ids:
+            expected = set(gold.get(case_id, ()))
+            record = by_case.get(case_id)
+            if record is None:
+                missing += 1
+                fn += len(expected)
+                continue
+            if record.status is TraceStatus.ERROR:
+                failed += 1
+                fn += len(expected)
+                continue
+            if record.status is TraceStatus.SKIPPED:
+                skipped += 1
+                fn += len(expected)
+                continue
+            evaluated += 1
+            predicted = set(record.predicted)
+            tp += len(predicted & expected)
+            fp += len(predicted - expected)
+            fn += len(expected - predicted)
+        denominator = 2 * tp + fp + fn
+        if denominator <= 0:
+            raise ValueError(
+                f"provider {name}@{version} has no gold signal to score against"
+            )
+        score = round((2 * tp) / denominator, 12)
+        scores.append(
+            ProviderScore(
+                provider_name=name,
+                provider_version=version,
+                input_contract_version=representative.input_contract_version,
+                score=score,
+                passed=score >= spec.target,
+                cases_evaluated=evaluated,
+                cases_failed=failed,
+                cases_skipped=skipped,
+                cases_missing=missing,
+            )
+        )
+
+    ordered = sorted(
+        scores,
+        key=lambda item: (-item.score, item.provider_name, item.provider_version),
+    )
+    return ProviderComparisonReport(
+        dataset_version=spec.dataset_version,
+        contract_version=spec.contract_version,
+        metric=spec.metric,
+        target=spec.target,
+        case_count=len(case_ids),
+        data_source="offline",
+        scores=ordered,
+        ranking=[score.descriptor for score in ordered],
+    )
