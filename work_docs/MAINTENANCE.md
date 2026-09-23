@@ -836,3 +836,39 @@ localhost 使用。
 ### 遗留问题
 
 无；页面仍仅面向 localhost 本地开发，不应直接公网暴露。
+
+## MNT-0018 — 增加 Core 调用学习说明
+
+日期：2026-09-23
+类型：Documentation
+
+### 需求
+
+用户需要将完整的库调用说明保存为文件，避免终端输出过长无法查看。
+
+### 修改
+
+- 新增 `learning.md`，集中说明 Scope、Embedded/Sync/Remote/HTTP 入口。
+- 覆盖 Event、Entity、Evidence、Memory、Context、Feedback、Context Trace、Provider Trace、
+  Profile、查询、导出、删除和 purge 的输入构造示例。
+- 标注必填/可选字段、枚举值、幂等语义、Scope 隔离和错误使用边界。
+
+### 涉及文件
+
+- `learning.md`：新增面向调用方的中文学习文档。
+- `work_docs/MAINTENANCE.md`、`work_docs/progress/progress_v0.5.0.md`：记录本次计划外文档维护。
+
+### 验证
+
+- `git diff --check`：通过。
+- Markdown fenced code block 配对检查：92 个标记，配对正常。
+
+结果：通过；未修改运行时代码、依赖、迁移或版本号。
+
+### Commit
+
+待提交：`docs(repo): add library usage guide`。
+
+### 备注
+
+文档示例以当前 v0.5.0 工作区公共 API 为准。

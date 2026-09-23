@@ -618,3 +618,14 @@
 - Commit message/hash：`feat(web): reshape local forms and show full records` / `724ad30`。
 - 遗留问题：无；无新增依赖、migration 或版本变化，页面仍仅面向 localhost。
 - 下一步：等待用户决定版本号 / CHANGELOG / tag / push / 发布；不自动执行。
+
+## 计划外维护（MNT-0018）
+
+- 实际操作：新增根目录 `learning.md`，将库的 Scope、Embedded/Sync/Remote/HTTP 调用方式以及
+  Event、Entity、Evidence、Memory、Context、Feedback、Trace、Profile、导出和清理的输入构造整理
+  成中文示例。v0.5.0 28/28 Step 状态未变。
+- 涉及文件及作用：`learning.md` 提供可离线查看的调用学习文档；`work_docs/` 记录本次维护。
+- 验证：`git diff --check` 通过；Markdown fenced code block 配对检查通过。
+- Commit message/hash：待提交，`docs(repo): add library usage guide`。
+- 遗留问题：无；未修改运行时代码、依赖、迁移或版本号。
+- 下一步：等待用户决定版本号 / CHANGELOG / tag / push / 发布；不自动执行。
