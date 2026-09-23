@@ -604,3 +604,17 @@
 - 遗留问题：无；实际数据库备份位于 `/tmp/personalization-core-before-feature-repair-final.sqlite`，
   无新增依赖或 migration 文件。
 - 下一步：等待用户决定版本号 / CHANGELOG / tag / push / 发布；不自动执行。
+
+## 计划外维护（MNT-0017）
+
+- 实际操作：将本地 Web 的 Event 与 Memory 改为左右两列、每列纵向排列；固定/自动字段使用灰色
+  禁用控件；`/ui/data` 与页面数据表保留并展示每类记录的全部字段和 `null` 值。v0.5.0 28/28
+  Step 状态未变。
+- 涉及文件及作用：`src/personalization_core/api/routers/local_web.py` 调整 HTML/CSS、禁用字段
+  提交逻辑及完整字段序列化；`tests/contract/api/test_local_web.py` 增加布局、禁用字段和 null
+  字段回归断言；`docs/local-web.md` 更新使用说明；`work_docs/` 记录本次维护。
+- 验证：`ruff format` 2 files left unchanged；`ruff check src tests` 通过；`pyright` 0 errors、0
+  warnings、0 informations；本地 Web + OpenAPI 定向测试 4 passed；`git diff --check` 通过。
+- Commit message/hash：`feat(web): reshape local forms and show full records` / `724ad30`。
+- 遗留问题：无；无新增依赖、migration 或版本变化，页面仍仅面向 localhost。
+- 下一步：等待用户决定版本号 / CHANGELOG / tag / push / 发布；不自动执行。

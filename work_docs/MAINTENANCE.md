@@ -792,3 +792,47 @@ Profile 查询。
 
 如果启动时使用其他 SQLite 文件，Web 会对该文件执行同样的本地 migration；页面仍仅面向
 localhost 使用。
+
+## MNT-0017 — 重排本地 Web 表单并完整展示 SQLite 字段
+
+日期：2026-09-23
+类型：UI / UX
+
+### 需求
+
+用户要求 Event 与 Memory 各占一列，表单字段全部自上而下排列；不需要用户填写的字段以灰色
+禁用框显示；数据库区域展示完整字段。
+
+### 修改
+
+- 将 Event 与 Memory 表单调整为左右两列，每个表单内部按字段顺序纵向排列；Memory 补齐独立的
+  tenant、namespace、subject、actor 和 reason 显示。
+- 将 Event 的 source、idempotency key、schema version、occurred at，以及 Memory 的 actor、
+  reason 设置为灰色不可编辑字段；前端提交时显式读取这些禁用字段的自动值。
+- `/ui/data` 保留 Event、Memory、Feature State、Profile 的 `null` 字段；页面按每类记录返回的
+  全部字段动态生成表格，嵌套对象以 JSON 展示。
+
+### 涉及文件
+
+- `src/personalization_core/api/routers/local_web.py`：调整表单布局、禁用字段、提交逻辑和完整数据序列化/展示。
+- `tests/contract/api/test_local_web.py`：增加布局、禁用字段及 `null` 字段保留断言。
+- `docs/local-web.md`：更新表单布局、自动字段和完整数据展示说明。
+- `work_docs/MAINTENANCE.md`、`work_docs/progress/progress_v0.5.0.md`：记录计划外维护。
+
+### 验证
+
+- `ruff format`：2 files left unchanged。
+- `ruff check src tests`：All checks passed。
+- `pyright`：0 errors, 0 warnings, 0 informations。
+- `pytest -q tests/contract/api/test_local_web.py tests/contract/test_openapi_compatibility.py`：4 passed。
+- `git diff --check`：通过。
+
+结果：通过；未新增依赖、migration 或版本变化，v0.5.0 28/28 Step 状态不变。
+
+### Commit
+
+`feat(web): reshape local forms and show full records`（`724ad30`）。
+
+### 遗留问题
+
+无；页面仍仅面向 localhost 本地开发，不应直接公网暴露。
