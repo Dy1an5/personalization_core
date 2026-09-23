@@ -23,6 +23,12 @@ EXPECTED_PUBLIC_API: Final = frozenset(
         # base
         "DomainModel",
         "FrozenDomainModel",
+        # confidence policy (v0.5)
+        "ConfidenceAction",
+        "ConfidenceDisposition",
+        "ConfidencePolicy",
+        "ConfidenceSignals",
+        "recommend",
         # context
         "Candidate",
         "CandidateSet",

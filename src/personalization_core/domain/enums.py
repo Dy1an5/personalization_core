@@ -41,6 +41,14 @@ class ReplayStage(StrEnum):
     CONTEXT = "context"
 
 
+class ConfidenceAction(StrEnum):
+    ACCEPT = "accept"
+    SKIP = "skip"
+    DEGRADE = "degrade"
+    REQUEST_CONFIRMATION = "request_confirmation"
+    RETRY_STRONGER_PROVIDER = "retry_stronger_provider"
+
+
 class FeatureStateStatus(StrEnum):
     CANDIDATE = "candidate"
     ESTABLISHED = "established"

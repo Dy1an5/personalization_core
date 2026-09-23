@@ -1,3 +1,4 @@
+from .confidence_policy import ConfidencePolicyService
 from .context_service import ContextService
 from .dto import (
     BatchIngestionResult,
@@ -61,6 +62,7 @@ __all__ = [
     "BatchItemResult",
     "BatchMode",
     "CandidatePromotionPolicy",
+    "ConfidencePolicyService",
     "ContextService",
     "EventIngestionInput",
     "EventIngestionResult",

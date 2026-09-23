@@ -22,6 +22,11 @@ from pydantic import BaseModel, RootModel, ValidationError
 
 from personalization_core import domain
 from personalization_core.domain.base import DomainModel, FrozenDomainModel
+from personalization_core.domain.confidence_policy import (
+    ConfidenceDisposition,
+    ConfidencePolicy,
+    ConfidenceSignals,
+)
 from personalization_core.domain.context import ContextSource
 from personalization_core.domain.enums import (
     FeedbackAssertion,
@@ -405,6 +410,21 @@ VALUE_PAYLOADS: Final[dict[type[BaseModel], dict[str, object]]] = {
         "context_count": 0,
         "started_at": NOW,
         "finished_at": NOW,
+    },
+    ConfidenceSignals: {
+        "has_evidence": True,
+        "in_scope": True,
+        "has_explicit_conflict": False,
+    },
+    ConfidencePolicy: {
+        "name": "default-policy",
+        "accept_threshold": 0.8,
+        "degrade_threshold": 0.5,
+    },
+    ConfidenceDisposition: {
+        "action": "accept",
+        "reason_code": "CONFIDENCE_ACCEPT",
+        "message": "confidence meets the accept threshold",
     },
 }
 VALUE_PAYLOAD_PARAMS: Final = [

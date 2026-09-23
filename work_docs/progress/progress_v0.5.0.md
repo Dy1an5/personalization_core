@@ -8,10 +8,10 @@
 | --- | --- |
 | 当前版本 | v0.5.0 |
 | 主题 | 反馈、评估与可观测闭环 |
-| 计划进度 | 21/28 Step |
+| 计划进度 | 22/28 Step |
 | 当前 Phase | Phase 5：低置信度策略及公共入口 |
-| 当前 Step | Step 4.4 完成（Phase 4 完成） |
-| 下一步 | Step 5.1 — 定义低置信度处置策略及决策结果 |
+| 当前 Step | Step 5.1 完成 |
+| 下一步 | Step 5.2 — 将置信度门控接入 Context/推断交接边界 |
 | 计划文件 | work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md |
 | 开发基线 | v0.4.0 ContextBundle、append-only Event、Feature/Profile 重建、Subject export/purge 和通用 evaluation |
 | 工作区状态 | 本计划初始化时 `git status --short --branch --untracked-files=all` 为干净 |
@@ -65,7 +65,7 @@
 
 ### Phase 5：低置信度策略及公共入口
 
-- [ ] Step 5.1 定义低置信度处置策略及决策结果
+- [x] Step 5.1 定义低置信度处置策略及决策结果
 - [ ] Step 5.2 将置信度门控接入 Context/推断交接边界
 - [ ] Step 5.3 暴露反馈与追踪的 Python/Embedded API
 - [ ] Step 5.4 暴露 HTTP/Remote SDK 反馈和评估边界
@@ -423,6 +423,24 @@
   - `uv run pytest -q tests/unit/application/test_online_evaluation_service.py tests/integration/sqlite/test_online_evaluation.py` → 7 passed。
   - `-m "unit or contract"` → 1358 passed, 146 deselected。
   - `ruff format --check`/`ruff check src tests` 通过；`pyright`（服务 + 两测试）→ 0 errors；`git diff --check` 通过。
-- Commit message/hash：`feat(evaluation): aggregate scoped online feedback` / 见下方记录。
+- Commit message/hash：`feat(evaluation): aggregate scoped online feedback` / 短 hash `6e7394a`。
 - 遗留问题：无。后台定时任务/dashboard 属非目标。
 - 下一步：Phase 5 Step 5.1 — 定义低置信度处置策略及决策结果。
+
+### Step 5.1 — 定义低置信度处置策略及决策结果（2026-09-23）
+
+- 实际操作：实现纯数据、可解释的低置信度处置建议与固定 gate 顺序；不提供通用默认阈值、不自动调 Provider/人工流程、不改推断结果。
+- 涉及文件及作用：
+  - `domain/enums.py`：`ConfidenceAction`（accept/skip/degrade/request_confirmation/retry_stronger_provider）。
+  - 新增 `domain/confidence_policy.py`：`ConfidenceSignals`（has_evidence/in_scope/has_explicit_conflict/confidence[0,1]|None/calibrated）、`ConfidencePolicy`（accept_threshold≥degrade_threshold 校验、requires_calibration、confirm_when_low、fallback_action、calibration_profile）、`ConfidenceDisposition`（action/reason_code/dependency_metric/requires_caller_action/message）、纯函数 `recommend(signals, policy)`：evidence→scope→explicit conflict 硬 gate 先于 confidence（confidence 不可覆写），无 confidence/未校准时走 policy 显式 fallback，否则按阈值 accept/degrade/（confirm|retry）；accept 时 requires_caller_action=False。
+  - 新增 `application/confidence_policy.py`：`ConfidencePolicyService.recommend` 薄委托（无副作用）。
+  - `domain/__init__.py`/`application/__init__.py`：导出 5 名 + ConfidencePolicyService；`tests/unit/domain/test_public_api.py` 冻结快照加入。
+  - `tests/unit/domain/test_strict_models.py`：登记 3 模型。
+  - 新增 `tests/unit/domain/test_confidence_policy.py` + `tests/unit/application/test_confidence_policy_service.py`：证据/作用域/冲突 gate 覆盖高置信度、无 confidence/未校准 fallback、边界值、degrade、retry vs confirm、纯建议不改信号、阈值倒置拒绝、额外字段拒绝、application 委托。
+- 验证命令与结果：
+  - `uv run pytest -q tests/unit/domain/test_confidence_policy.py tests/unit/application/test_confidence_policy_service.py tests/unit/domain/test_public_api.py tests/unit/domain/test_strict_models.py` → 151 passed。
+  - `-m "unit or contract"` → 1381 passed, 146 deselected。
+  - `ruff format --check`/`ruff check src tests` 通过；`pyright`（两服务 + 两测试）→ 0 errors；`git diff --check` 通过。
+- Commit message/hash：`feat(policy): add confidence handling recommendations` / 见下方记录。
+- 遗留问题：无。硬 gate 与 confidence 分离，confidence 永不单独删 mandatory/Evidence/conflict（Step 5.2 接入时遵守）。
+- 下一步：Step 5.2 — 将置信度门控接入 Context/推断交接边界。

@@ -5,6 +5,12 @@
 """
 
 from .base import DomainModel, FrozenDomainModel
+from .confidence_policy import (
+    ConfidenceDisposition,
+    ConfidencePolicy,
+    ConfidenceSignals,
+    recommend,
+)
 from .context import (
     Candidate,
     CandidateSet,
@@ -30,6 +36,7 @@ from .context import (
     context_request_digest,
 )
 from .enums import (
+    ConfidenceAction,
     FeatureStateStatus,
     FeedbackAssertion,
     FeedbackKind,
@@ -93,6 +100,10 @@ from .types import JsonValue, UtcDatetime
 __all__ = [
     "Candidate",
     "CandidateSet",
+    "ConfidenceAction",
+    "ConfidenceDisposition",
+    "ConfidencePolicy",
+    "ConfidenceSignals",
     "ContextAnalysisInput",
     "ContextBuildMetadata",
     "ContextBundle",
@@ -176,6 +187,7 @@ __all__ = [
     "expire_memory",
     "is_memory_effective",
     "is_within_validity_window",
+    "recommend",
     "restore_memory",
     "soft_delete_memory",
     "supersede_memory",
