@@ -8,10 +8,10 @@
 | --- | --- |
 | 当前版本 | v0.5.0 |
 | 主题 | 反馈、评估与可观测闭环 |
-| 计划进度 | 13/28 Step |
+| 计划进度 | 14/28 Step |
 | 当前 Phase | Phase 3：通用离线评测和指标 |
-| 当前 Step | Step 3.1 完成 |
-| 下一步 | Step 3.2 — 实现 Feature 提取、偏好准确率和证据覆盖率指标 |
+| 当前 Step | Step 3.2 完成 |
+| 下一步 | Step 3.3 — 实现置信度校准指标及分桶报告 |
 | 计划文件 | work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md |
 | 开发基线 | v0.4.0 ContextBundle、append-only Event、Feature/Profile 重建、Subject export/purge 和通用 evaluation |
 | 工作区状态 | 本计划初始化时 `git status --short --branch --untracked-files=all` 为干净 |
@@ -51,7 +51,7 @@
 ### Phase 3：通用离线评测和指标
 
 - [x] Step 3.1 定义领域无关评测 case 与数据集元数据
-- [ ] Step 3.2 实现 Feature 提取、偏好准确率和证据覆盖率指标
+- [x] Step 3.2 实现 Feature 提取、偏好准确率和证据覆盖率指标
 - [ ] Step 3.3 实现置信度校准指标及分桶报告
 - [ ] Step 3.4 实现 Context 相关性、约束、冲突和 token 效率指标
 - [ ] Step 3.5 接入离线回放评测运行器、报告与 CLI
@@ -295,6 +295,21 @@
   - `uv run pytest -q tests/unit/evaluation/test_v050_models.py tests/evaluation` → 34 passed, 1 skipped（skip 为外部 Provider opt-in）。
   - `-m "unit or contract"` → 1301 passed, 145 deselected。
   - `ruff format --check`/`ruff check src tests` 通过；`pyright src/personalization_core/evaluation tests/unit/evaluation/test_v050_models.py` → 0 errors；`git diff --check` 通过。
-- Commit message/hash：`feat(evaluation): add domain neutral dataset cases` / 见下方记录。
+- Commit message/hash：`feat(evaluation): add domain neutral dataset cases` / 短 hash `d77dbda`（完整 hash 见 `git log`）。
 - 遗留问题：新 collection 尚无 metric/runner 分支（Step 3.2-3.5 接入）；`run_evaluation` 暂不消费这些 case，样例 dataset 仅用于 schema 校验，不作为可运行报告。
 - 下一步：Step 3.2 — 实现 Feature 提取、偏好准确率和证据覆盖率指标。
+
+### Step 3.2 — 实现 Feature 提取、偏好准确率和证据覆盖率指标（2026-09-23）
+
+- 实际操作：在 `evaluation/metrics.py` 增加 5 个纯函数指标，复用 `_result`（分母≤0 抛错，不伪造 0/通过）；不改 v0.4 指标定义。
+- 涉及文件及作用：
+  - `src/personalization_core/evaluation/metrics.py`：`feature_extraction_precision/recall/f1`（按 expected/observed key 集合 TP/FP/FN，F1=2TP/(2TP+FP+FN)）、`preference_accuracy`（按 (dimension,value_key,polarity,value) 全键匹配的 F1，仅数量或坐标相同不算命中）、`required_evidence_coverage`（分母=expected 引用去重数，分子=covered∩expected）；各带 definition/sample_count/target；`_feature_confusion`/`_pref_key` 辅助。
+  - `evaluation/__init__.py`：导出新指标。
+  - 新增 `tests/unit/evaluation/test_v050_accuracy_metrics.py`：precision/recall/F1 的完全匹配/漏检/多报/调和均值、空分母 unavailable（raise）、偏好极性/值/坐标不一致算 miss、证据部分覆盖与去重输入拒绝。
+- 验证命令与结果：
+  - `uv run pytest -q tests/unit/evaluation/test_v050_accuracy_metrics.py tests/evaluation` → 33 passed, 1 skipped；`tests/unit/evaluation/test_v050_accuracy_metrics.py` → 11 passed。
+  - `-m "unit or contract"` → 1312 passed, 145 deselected。
+  - `ruff format --check`/`ruff check src tests` 通过；`pyright src/personalization_core/evaluation tests/.../test_v050_accuracy_metrics.py` → 0 errors；`git diff --check` 通过。
+- Commit message/hash：`feat(evaluation): measure inference and evidence accuracy` / 见下方记录。
+- 遗留问题：无。runner 分支在 Step 3.5 接入。
+- 下一步：Step 3.3 — 实现置信度校准指标及分桶报告。

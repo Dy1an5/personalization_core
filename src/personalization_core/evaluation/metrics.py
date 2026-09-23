@@ -8,9 +8,13 @@ from .models import (
     ConflictCase,
     ConstraintRetentionCase,
     ContextBaselineCase,
+    EvidenceCoverageCase,
+    FeatureExtractionCase,
     InferenceBaselineCase,
     MemoryExtractionCase,
     MetricResult,
+    PreferenceInferenceCase,
+    PreferenceLabel,
     ProfileCase,
     ProviderFailureCase,
     RetrievalCase,
@@ -510,3 +514,117 @@ def context_baseline_metrics(
     """Compute every v0.4 Context metric over one baseline dataset."""
 
     return [metric(cases) for metric in CONTEXT_METRICS]
+
+
+def _pref_key(label: PreferenceLabel) -> tuple[str, str, str, str]:
+    return (
+        label.dimension,
+        label.value_key,
+        label.polarity,
+        str(label.value),
+    )
+
+
+def _feature_confusion(
+    cases: Sequence[FeatureExtractionCase],
+) -> tuple[int, int, int]:
+    tp = fp = fn = 0
+    for case in cases:
+        expected = set(case.expected_feature_keys)
+        observed = set(case.observed_feature_keys)
+        tp += len(expected & observed)
+        fp += len(observed - expected)
+        fn += len(expected - observed)
+    return tp, fp, fn
+
+
+def feature_extraction_precision(
+    cases: Sequence[FeatureExtractionCase], target: float = 0.90
+) -> MetricResult:
+    tp, fp, _ = _feature_confusion(cases)
+    return _result(
+        "feature_extraction_precision",
+        tp,
+        tp + fp,
+        target,
+        definition="observed feature keys that match the expected feature key set",
+        sample_count=len(cases),
+    )
+
+
+def feature_extraction_recall(
+    cases: Sequence[FeatureExtractionCase], target: float = 0.90
+) -> MetricResult:
+    tp, _, fn = _feature_confusion(cases)
+    return _result(
+        "feature_extraction_recall",
+        tp,
+        tp + fn,
+        target,
+        definition="expected feature keys recovered by the observed set",
+        sample_count=len(cases),
+    )
+
+
+def feature_extraction_f1(
+    cases: Sequence[FeatureExtractionCase], target: float = 0.90
+) -> MetricResult:
+    tp, fp, fn = _feature_confusion(cases)
+    return _result(
+        "feature_extraction_f1",
+        2 * tp,
+        2 * tp + fp + fn,
+        target,
+        definition="harmonic mean of feature extraction precision and recall",
+        sample_count=len(cases),
+    )
+
+
+def preference_accuracy(
+    cases: Sequence[PreferenceInferenceCase], target: float = 0.90
+) -> MetricResult:
+    """F1 over preferences matched on coordinate AND polarity/value.
+
+    A label only counts when its full key matches; matching only the count or
+    coordinate while the polarity/value differs is a miss.
+    """
+
+    tp = fp = fn = 0
+    for case in cases:
+        expected = {_pref_key(label) for label in case.expected}
+        observed = {_pref_key(label) for label in case.observed}
+        tp += len(expected & observed)
+        fp += len(observed - expected)
+        fn += len(expected - observed)
+    return _result(
+        "preference_accuracy",
+        2 * tp,
+        2 * tp + fp + fn,
+        target,
+        definition="F1 over preference labels matched on coordinate and polarity/value",
+        sample_count=len(cases),
+    )
+
+
+def required_evidence_coverage(
+    cases: Sequence[EvidenceCoverageCase], target: float = 1.0
+) -> MetricResult:
+    """Fraction of required evidence references that are covered (deduplicated).
+
+    The denominator is the count of expected references, so an empty expected set
+    is unavailable (raises) rather than a fabricated perfect score.
+    """
+
+    numerator = sum(
+        _intersection_size(case.expected_evidence, case.covered_evidence)
+        for case in cases
+    )
+    denominator = sum(len(set(case.expected_evidence)) for case in cases)
+    return _result(
+        "required_evidence_coverage",
+        numerator,
+        denominator,
+        target,
+        definition="expected evidence references covered, over all expected references",
+        sample_count=len(cases),
+    )
