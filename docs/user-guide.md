@@ -376,7 +376,7 @@ async with AsyncPersonalizationClient(
 Remote SDK 会映射稳定的服务端错误为 SDK 异常，并只对安全或幂等操作自动重试。同步客户端不能在已经运行 event loop 的线程中使用。
 
 HTTP API 的完整错误格式、Endpoint 和请求字段见 [`api.md`](api.md) 与当前
-[`openapi-0.3.0.json`](openapi-0.3.0.json)；`openapi-0.2.0.json` 保留为历史快照。
+[`openapi-0.4.0.json`](openapi-0.4.0.json)；`openapi-0.3.0.json` 及更早快照作为已发布历史快照保持不变。
 
 ## 11. 生产使用前检查
 

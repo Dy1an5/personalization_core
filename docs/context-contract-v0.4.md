@@ -353,10 +353,10 @@ the caller, never an automatic side effect of building Context.
 | `ContextSource` | exactly `structured, full_text, vector, reranked` | unchanged |
 | Validation | duplicate memory ids inside `hard_constraints`/`memories`, overlap between them, non-SHA-256 `query_hash` | unchanged, extended in §11 |
 | HTTP | `POST /subjects/{subject_id}/context:resolve`, `GET /subjects/{id}/preferences/{d}/{v}:explain`, request field names, `extra="forbid"` rejection, `400 INVALID_ARGUMENT` / `404 SUBJECT_NOT_FOUND` / `410 SUBJECT_DELETED` / `413 REQUEST_TOO_LARGE` / provider error mapping, success envelope (untyped `data`, frozen by a `ContextBundle` round-trip test) | additive response keys; Step 4.2 added the optional `policy_version` selector and rejects a naive `as_of` as `400 INVALID_ARGUMENT` instead of leaking a Domain error as `500` |
-| OpenAPI | `docs/openapi-0.3.0.json` is immutable | new `docs/openapi-0.4.0.json`, verified additive |
+| OpenAPI | `docs/openapi-0.1.0/0.2.0/0.3.0.json` are immutable | `docs/openapi-0.4.0.json` is the current snapshot, verified additive |
 | Embedded SDK | `engine.context.resolve(request)`, `resolve_context` alias, `explain`, sync facade | unchanged signatures |
 | Remote SDK | `client.context.resolve(subject_id_or_request, request=None, **selectors)`, `resolve_context` alias, `ContextBundle` response parsing, stable error codes | unchanged signatures; v0.4 keys parsed losslessly |
-| `public.py` | no removal, no rename; `PUBLIC_API_VERSION` stays `0.3.0` until the release Step | additive exports only |
+| `public.py` | no removal, no rename | additive exports only; `PUBLIC_API_VERSION` became `0.4.0` at the release Step |
 
 Deliberate, versioned behaviour changes (declared by
 `context_algorithm_version`/`context_policy_version`/estimator version, and the only ones):

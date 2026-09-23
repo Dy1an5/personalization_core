@@ -70,7 +70,7 @@ from .sdk.async_client import (
     from_components,
 )
 
-PUBLIC_API_VERSION = "0.3.0"
+PUBLIC_API_VERSION = "0.4.0"
 
 __all__ = [
     "ContextOperations",

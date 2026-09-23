@@ -6,12 +6,15 @@ tenant; `X-Tenant-Id` may repeat it and `X-Namespace` selects the namespace (def
 `default`). A request ID is accepted in `X-Request-Id` or generated and returned in
 the response header.
 
-The historical v0.2.0 operation snapshot is in `openapi-0.2.0.json`; the
-current additive v0.3.0 snapshot is in `openapi-0.3.0.json`. The v0.2 snapshot
-preserves the published operation paths from `openapi-0.1.0.json` while documenting the
-minimum generic ingestion semantics below. It covers health,
-entity/event ingestion and listing, memory CRUD/search/extraction/transitions,
-profile refresh/read/compare, context resolution, export, soft delete, and purge.
+The released operation snapshots are immutable: `openapi-0.1.0.json`,
+`openapi-0.2.0.json` and `openapi-0.3.0.json`. The current snapshot is
+`openapi-0.4.0.json`, which is verified additive over v0.3.0 — the same operation paths,
+plus the structured Context response fields and the optional `policy_version` request
+field. The v0.2 snapshot preserves the published operation paths from
+`openapi-0.1.0.json` while documenting the minimum generic ingestion semantics below. It
+covers health, entity/event ingestion and listing, memory CRUD/search/extraction/
+transitions, profile refresh/read/compare, context resolution, export, soft delete, and
+purge.
 
 ## Minimum Event input
 

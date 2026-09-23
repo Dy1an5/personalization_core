@@ -134,7 +134,7 @@ def create_app(
 
     app = FastAPI(
         title="Personalization Core API",
-        version="0.3.0",
+        version="0.4.0",
         root_path="",
         lifespan=lifespan,
     )
