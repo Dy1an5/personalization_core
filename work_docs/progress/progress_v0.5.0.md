@@ -8,10 +8,10 @@
 | --- | --- |
 | 当前版本 | v0.5.0 |
 | 主题 | 反馈、评估与可观测闭环 |
-| 计划进度 | 5/28 Step |
+| 计划进度 | 6/28 Step |
 | 当前 Phase | Phase 1：反馈事实与可观测追踪 |
-| 当前 Step | Step 1.3 完成 |
-| 下一步 | Step 1.4 — 将调用追踪记录为追加式 Event |
+| 当前 Step | Step 1.4 完成 |
+| 下一步 | Step 1.5 — 扩展导出、删除与 purge 的追踪覆盖 |
 | 计划文件 | work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md |
 | 开发基线 | v0.4.0 ContextBundle、append-only Event、Feature/Profile 重建、Subject export/purge 和通用 evaluation |
 | 工作区状态 | 本计划初始化时 `git status --short --branch --untracked-files=all` 为干净 |
@@ -37,7 +37,7 @@
 - [x] Step 1.1 定义反馈 Event 结构和分类
 - [x] Step 1.2 接入反馈 Event 写入与作用域校验
 - [x] Step 1.3 定义 Context 使用与 Provider 执行摘要契约
-- [ ] Step 1.4 将调用追踪记录为追加式 Event
+- [x] Step 1.4 将调用追踪记录为追加式 Event
 - [ ] Step 1.5 扩展导出、删除与 purge 的追踪覆盖
 - [ ] Step 1.6 将明确纠正写为有 Event 证据的显式 Memory
 
@@ -166,6 +166,24 @@
   - `uv run pytest -q tests/unit/domain/test_traces.py tests/unit/domain/test_public_api.py tests/unit/domain/test_strict_models.py` → 136 passed。
   - `-m "unit or contract"` → 1246 passed, 130 deselected。
   - `ruff format --check src tests` → 275 files already formatted；`ruff check src tests` → All checks passed；`pyright src/personalization_core/domain tests/unit/domain/test_traces.py` → 0 errors；`git diff --check` 通过。
-- Commit message/hash：`feat(trace): define privacy-safe execution traces` / 见下方记录。
+- Commit message/hash：`feat(trace): define privacy-safe execution traces` / `52bfdc0424309f44a9acfe8142be803b12d0b283`。
 - 遗留问题：无。canonical digest 依赖 id 列表在验证期已排序去重；调用方产生 bundle_digest/result_digest 需自行按 §5 canonical 规范，Step 1.4 仅存取不重算。
 - 下一步：Step 1.4 — 将调用追踪记录为追加式 Event（新增 `application/trace_service.py` + 查询扩展 + 测试）。
+
+### Step 1.4 — 将调用追踪记录为追加式 Event（2026-09-23）
+
+- 实际操作：新增应用服务把 Context/Provider 追踪按不同 `event_type` 落为 versioned-properties 的 append-only Event，并按 `SubjectRef` + 时间窗 + 分页读取，仅返回经 schema 再校验的摘要。复用现有 `EventService`/`EventRepository`/`EventFilter`/`Page`，**未新增表/migration、未修改 port、未在 Context 请求内隐式持久化、未加 HTTP 路由**。
+- 范围说明：基线 §1.3 确认现有 `EventFilter`（event_type + occurred 窗）与 `Page` 已满足本步“scope/time/type”查询，故计划文件清单中“修改 Event 查询过滤/Repository/UoW”一项**无需执行**（保持最小改动、migration head 不变）。feedback↔trace 的关联作用域校验沿用 Step 1.2 的 `events.get(subject, event_id)`（关联 id 为 trace Event 的 id）。
+- 涉及文件及作用：
+  - 新增 `src/personalization_core/application/trace_service.py`：`TraceService.record_context_trace/record_provider_trace`（`EventCreate` 用 `trace.to_properties()` 作 properties、`schema_version`、`idempotency_key=<event_type>:<trace_id>` 实现按 trace_id 幂等）；`list_context_traces/list_provider_traces/list_feedback_events`（`EventFilter(event_type, occurred_from/until)`+`Page`）；`get_trace`（按 Event id 取回并 `model_validate` properties，非 trace 类型返回 None）；`_validated` 用 TypeVar 保证只回合法摘要，损坏/未知版本抛 `InvalidArgumentError`。
+  - `application/__init__.py`：导出 `TraceService`。
+  - 新增 `tests/unit/application/test_trace_service.py`：落库+回读、按 trace_id 幂等、同 id 改内容 CONFLICT、provider 列表、顺序(occurred DESC)+分页、时间窗、跨 scope 不可见、非 trace Event 返回 None、损坏 properties 读取报错。
+  - 新增 `tests/integration/sqlite/test_trace_events.py`：写后**重开引擎（模拟重启，不再 create_all）**读回 trace 与 provider 列表、跨租户隔离；feedback 引用已落库 trace Event 的同/跨作用域接受/拒绝。
+- 验证命令与结果：
+  - `uv run pytest -q tests/unit/application/test_trace_service.py tests/integration/sqlite/test_trace_events.py` → 11 passed。
+  - `-m "unit or contract"` → 1255 passed, 132 deselected；`tests/integration/sqlite` → 42 passed。
+  - `ruff format --check src tests` → 278 files already formatted；`ruff check src tests` → All checks passed；`pyright`（trace_service、__init__、两测试文件）→ 0 errors；`git diff --check` 通过。
+  - migration head 仍为 `0006`（未新增）。SQLite 在本环境可直接跑，无需额外提权复核。
+- Commit message/hash：`feat(trace): persist context and provider trace events` / 见下方记录。
+- 遗留问题：无。properties 未进任何日志；列表分页为 offset（≤200/页），高频 trace 读取分页优化留待需要时。
+- 下一步：Step 1.5 — 扩展导出、删除与 purge 的追踪覆盖。
