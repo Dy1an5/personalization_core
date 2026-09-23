@@ -8,10 +8,10 @@
 | --- | --- |
 | 当前版本 | v0.5.0 |
 | 主题 | 反馈、评估与可观测闭环 |
-| 计划进度 | 7/28 Step |
-| 当前 Phase | Phase 1：反馈事实与可观测追踪 |
-| 当前 Step | Step 1.5 完成 |
-| 下一步 | Step 1.6 — 将明确纠正写为有 Event 证据的显式 Memory |
+| 计划进度 | 8/28 Step |
+| 当前 Phase | Phase 2：从事实重放派生结果 |
+| 当前 Step | Step 1.6 完成（Phase 1 完成） |
+| 下一步 | Step 2.1 — 定义有版本的重放请求、范围和报告 |
 | 计划文件 | work_docs/plan/DEVELOPMENT_PLAN_v0.5.0.md |
 | 开发基线 | v0.4.0 ContextBundle、append-only Event、Feature/Profile 重建、Subject export/purge 和通用 evaluation |
 | 工作区状态 | 本计划初始化时 `git status --short --branch --untracked-files=all` 为干净 |
@@ -39,7 +39,7 @@
 - [x] Step 1.3 定义 Context 使用与 Provider 执行摘要契约
 - [x] Step 1.4 将调用追踪记录为追加式 Event
 - [x] Step 1.5 扩展导出、删除与 purge 的追踪覆盖
-- [ ] Step 1.6 将明确纠正写为有 Event 证据的显式 Memory
+- [x] Step 1.6 将明确纠正写为有 Event 证据的显式 Memory
 
 ### Phase 2：从事实重放派生结果
 
@@ -197,6 +197,23 @@
   - `uv run pytest -q tests/integration/sqlite/test_v050_feedback_trace_privacy.py` → 3 passed。
   - `uv run pytest -q tests/integration/sqlite -m integration` → 44 passed, 1 deselected（无回归）。
   - `ruff format --check src tests` → 279 files；`ruff check src tests` → All checks passed；`pyright` 该测试文件 → 0 errors；`git diff --check` 通过。
-- Commit message/hash：`test(privacy): cover feedback trace export and purge` / 见下方记录。
+- Commit message/hash：`test(privacy): cover feedback trace export and purge` / `7d9aa4a3e98cbd3ba4cd50359abf5405afae2d88`。
 - 遗留问题：无。未新增表/migration；purge 仍无“删单个 Event”能力（既有 `evidence.event_id` NO ACTION 语义），Step 1.6 只在同 Subject 追加，不触发。
 - 下一步：Step 1.6 — 将明确纠正写为有 Event 证据的显式 Memory（Phase 1 最后一步）。
+
+### Step 1.6 — 将明确纠正写为有 Event 证据的显式 Memory（2026-09-23）
+
+- 实际操作：新增编排服务，把用户明确确认的结构化纠正先落为不可变 Feedback Event，再经现有 `MemoryService.add_memory` 显式 authority 路径创建/替代对应 slot，形成后续 Profile/Context 可用的显式画像事实；**未绕开 MemoryService 的 slot/assertion/revision/权限治理、未直接写 ProfileSnapshot、未新增表/migration、未修改 `memory_service.py`**（现有公开能力足够）。
+- 涉及文件及作用：
+  - 新增 `src/personalization_core/application/feedback_projection_service.py`：`FeedbackProjectionService.record(subject, payload)` → 先 `FeedbackService.record` 落 Event（append-only 事实，先提交），仅当 `feedback_kind ∈ {corrected, modified}` 且 `change is not None` 时，映射为 `MemoryCreateInput`（`kind=PREFERENCE`、`target=PreferenceTarget(dimension,value_key)`、`structured_value={assertion,value,polarity}`、`polarity`、`authority` 经 `create_explicit_memory` 为 EXPLICIT、`evidence=EvidenceCreate(EVENT, source_ref=event:<id>, event_id=<id>)`）并调 `add_memory`；`FeedbackProjectionResult` 携带 event/status/projected/memory。复用 `(source_type,source_ref)` 唯一约束使 Memory 绑定的正是 Event 自带 evidence（无重复 evidence）。shown/accepted/rejected/skipped 与无 change 一律不投影，自由文本不解析。
+  - `application/__init__.py`：导出 `FeedbackProjectionService`、`FeedbackProjectionResult`。
+  - 新增 `tests/unit/application/test_feedback_projection.py`：正常纠正产 Event+EXPLICIT/ACTIVE Memory+target+slot key；重复纠正幂等不改 revision；纠正替代旧 slot（SUPERSEDED 保留）；accepted/无 change 不投影且无 Memory；跨 subject 隔离；Memory 绑定 1 条 event evidence。
+  - 新增 `tests/integration/sqlite/test_feedback_projection.py`：纠正经既有 Profile rebuild 产出 `EXPLICIT_ONLY` 偏好（polarity 正确、`explicit_memory_ids` 含该 Memory、含 evidence_ref）；非纠正不改 Profile。
+- 验证命令与结果：
+  - `uv run pytest -q tests/unit/application/test_feedback_projection.py tests/integration/sqlite/test_feedback_projection.py` → 9 passed。
+  - `-m "unit or contract"` → 1262 passed, 137 deselected；`tests/integration/sqlite` → 47 passed。
+  - `ruff format --check src tests` → 282 files；`ruff check src tests` → All checks passed；`pyright`（新服务、__init__、两测试）→ 0 errors；`git diff --check` 通过；migration head 仍 `0006`。
+- 事务语义：纠正采用「Event 先提交（append-only 事实不回滚）+ Memory 侧单事务原子创建/替代」，重试时 Event replay 复用同 id、Memory 内容幂等，故不产生重复修订；符合“原 Event/旧 revision/evidence provenance 均保留”。
+- Commit message/hash：`feat(feedback): project explicit corrections into memory` / 见下方记录。
+- 遗留问题：无。低置信度/Provider 不介入纠正投影。
+- 下一步：Phase 2 Step 2.1 — 定义有版本的重放请求、范围和报告。

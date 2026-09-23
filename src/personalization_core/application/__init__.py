@@ -25,6 +25,10 @@ from .feature_governance import (
     govern_feature_state,
 )
 from .feature_service import FeatureService
+from .feedback_projection_service import (
+    FeedbackProjectionResult,
+    FeedbackProjectionService,
+)
 from .feedback_service import FeedbackService
 from .inference_policy import (
     CandidatePromotionPolicy,
@@ -62,6 +66,8 @@ __all__ = [
     "EventPage",
     "EventService",
     "FeedbackService",
+    "FeedbackProjectionResult",
+    "FeedbackProjectionService",
     "FeatureProcessingResult",
     "FeatureProcessingOptions",
     "FeatureGovernanceDecision",
