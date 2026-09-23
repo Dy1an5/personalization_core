@@ -867,8 +867,46 @@ localhost 使用。
 
 ### Commit
 
-待提交：`docs(repo): add library usage guide`。
+`docs(repo): add library usage guide`（`6942017`）。
 
 ### 备注
 
 文档示例以当前 v0.5.0 工作区公共 API 为准。
+
+## MNT-0019 — 增加短命令输出画像脚本
+
+日期：2026-09-23
+类型：Documentation / Tooling
+
+### 需求
+
+多行 heredoc 命令在用户终端中粘贴不完整，需要一个可直接输入的短命令输出本地画像。
+
+### 修改
+
+- 新增 `scripts/print_profile.py`，默认读取 `personalization.db` 的
+  `local/default/user-001`。
+- 自动处理 pending jobs，再调用 `profiles.refresh` 生成最新 Profile，并以格式化 JSON 输出。
+- 支持 `--db`、`--tenant`、`--namespace`、`--subject` 参数切换数据库和 Scope。
+
+### 涉及文件
+
+- `scripts/print_profile.py`：本地 SQLite Profile 输出命令。
+- `work_docs/MAINTENANCE.md`、`work_docs/progress/progress_v0.5.0.md`：记录本次维护。
+
+### 验证
+
+- `ruff format scripts/print_profile.py`：1 file left unchanged。
+- `ruff check scripts/print_profile.py`：通过。
+- `pyright scripts/print_profile.py`：0 errors, 0 warnings, 0 informations。
+- `uv run python scripts/print_profile.py`：输出合法 Profile JSON，状态 `complete`，处理 200/200 条 Event。
+
+结果：通过；未修改依赖、迁移或版本号。
+
+### Commit
+
+待提交：`feat(tools): add profile output command`。
+
+### 备注
+
+直接运行：`uv run python scripts/print_profile.py`。

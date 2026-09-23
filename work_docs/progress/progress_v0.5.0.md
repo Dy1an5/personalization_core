@@ -626,6 +626,18 @@
   成中文示例。v0.5.0 28/28 Step 状态未变。
 - 涉及文件及作用：`learning.md` 提供可离线查看的调用学习文档；`work_docs/` 记录本次维护。
 - 验证：`git diff --check` 通过；Markdown fenced code block 配对检查通过。
-- Commit message/hash：待提交，`docs(repo): add library usage guide`。
+- Commit message/hash：`docs(repo): add library usage guide` / `6942017`。
 - 遗留问题：无；未修改运行时代码、依赖、迁移或版本号。
+- 下一步：等待用户决定版本号 / CHANGELOG / tag / push / 发布；不自动执行。
+
+## 计划外维护（MNT-0019）
+
+- 实际操作：新增 `scripts/print_profile.py`，默认读取 `personalization.db` 的
+  `local/default/user-001`，自动处理 pending jobs、刷新 Profile 并打印 JSON；支持数据库和 Scope
+  参数。v0.5.0 28/28 Step 状态未变。
+- 涉及文件及作用：`scripts/print_profile.py` 提供可直接运行的短命令；`work_docs/` 记录本次维护。
+- 验证：Ruff format/check 通过；Pyright 0 errors、0 warnings、0 informations；脚本输出合法 Profile
+  JSON，状态 `complete`，处理 200/200 条 Event。
+- Commit message/hash：待提交，`feat(tools): add profile output command`。
+- 遗留问题：无；未修改依赖、迁移或版本号。
 - 下一步：等待用户决定版本号 / CHANGELOG / tag / push / 发布；不自动执行。
