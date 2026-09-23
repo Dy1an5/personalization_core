@@ -233,6 +233,7 @@ def test_http_rejects_invalid_and_unknown_request_fields(tmp_path: Path) -> None
                 _resolve_body(as_of="2026-09-22"),
                 _resolve_body(topic="   "),
                 _resolve_body(policy_version="   "),
+                _resolve_body(policy_version="unknown-policy"),
             ):
                 response = await client.post(
                     "/v1/subjects/user-1/context:resolve",

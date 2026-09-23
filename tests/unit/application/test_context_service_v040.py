@@ -26,8 +26,12 @@ from personalization_core.domain.enums import (
     FeatureStateStatus,
     MemoryKind,
     Polarity,
+    ProfileStatus,
 )
-from personalization_core.domain.errors import ProviderInvalidResponseError
+from personalization_core.domain.errors import (
+    InvalidArgumentError,
+    ProviderInvalidResponseError,
+)
 from personalization_core.domain.evidence import Evidence
 from personalization_core.domain.features import FeatureConfidence, FeatureState
 from personalization_core.domain.identifiers import (
@@ -37,6 +41,7 @@ from personalization_core.domain.identifiers import (
     TenantId,
 )
 from personalization_core.domain.memory import MemoryRecord, create_explicit_memory
+from personalization_core.domain.profile import ProfileCoverage, ProfileSnapshot
 from personalization_core.domain.subjects import Subject
 from personalization_core.infrastructure.context import Utf8CharEstimator
 from personalization_core.infrastructure.indexes.full_text import SimpleFullTextIndex
@@ -195,6 +200,84 @@ async def test_the_service_emits_every_v04_section_next_to_the_legacy_views() ->
     assert bundle.metadata.context_policy_version == CONTEXT_POLICY_VERSION
 
 
+async def test_an_unsupported_policy_version_is_rejected() -> None:
+    factory = InMemoryUnitOfWorkFactory()
+    await seed(factory)
+    with pytest.raises(InvalidArgumentError, match="policy version"):
+        await service(factory).resolve_context(
+            ContextRequest(subject=SUBJECT, policy_version="unknown-policy")
+        )
+
+
+async def test_past_as_of_uses_the_latest_profile_available_then() -> None:
+    factory = InMemoryUnitOfWorkFactory()
+    await seed(factory)
+    async with factory() as uow:
+        for version, generated_at in (
+            (1, NOW - timedelta(days=2)),
+            (2, NOW),
+        ):
+            await uow.profiles.add(
+                SUBJECT,
+                ProfileSnapshot(
+                    id=UUID(int=900 + version),
+                    subject=SUBJECT,
+                    version=version,
+                    status=ProfileStatus.EMPTY,
+                    generated_at=generated_at,
+                    algorithm_version="test-profile-1",
+                    source_watermark=generated_at,
+                    coverage=ProfileCoverage(
+                        total_events=0, processed_events=0, failed_events=0
+                    ),
+                    preferences=[],
+                ),
+            )
+        await uow.commit()
+    bundle = await service(factory).resolve_context(
+        ContextRequest(subject=SUBJECT, as_of=NOW - timedelta(days=1))
+    )
+    assert bundle.metadata is not None
+    assert bundle.metadata.profile_version == 1
+    assert bundle.recent_interests == []
+
+
+async def test_budget_estimate_includes_the_emitted_bundle_envelope() -> None:
+    factory = InMemoryUnitOfWorkFactory()
+    await seed(factory)
+    bundle = await service(factory).resolve_context(
+        ContextRequest(subject=SUBJECT, token_budget=1)
+    )
+    assert bundle.truncation is not None
+    assert bundle.estimated_tokens == ESTIMATOR.estimate_bundle(bundle)
+    assert bundle.truncation.mandatory_tokens > 1
+
+
+async def test_empty_bundle_still_has_a_budget_cost() -> None:
+    factory = InMemoryUnitOfWorkFactory()
+    async with factory() as uow:
+        await uow.subjects.add(
+            Subject(
+                id=UUID(int=999),
+                ref=SUBJECT,
+                metadata={},
+                created_at=NOW,
+                updated_at=NOW,
+                deleted_at=None,
+            )
+        )
+        await uow.commit()
+    bundle = await service(factory).resolve_context(
+        ContextRequest(subject=SUBJECT, token_budget=1)
+    )
+    assert bundle.truncation is not None
+    assert bundle.estimated_tokens == ESTIMATOR.estimate_bundle(bundle)
+    assert (
+        bundle.truncation.reason
+        is ContextTruncationReason.MANDATORY_ITEMS_EXCEED_BUDGET
+    )
+
+
 async def test_the_budget_accounts_for_the_whole_structured_bundle() -> None:
     factory = InMemoryUnitOfWorkFactory()
     await seed(factory)
@@ -228,7 +311,8 @@ async def test_the_budget_accounts_for_the_whole_structured_bundle() -> None:
     assert [memory.id for memory in exact.hard_constraints] == [UUID(int=1)]
     assert len(exact.structured_constraints) == 1
     assert exact.truncation.sections[ContextSection.HARD_CONSTRAINTS].omitted == 0
-    assert exact.truncation.estimated_tokens == truncation.mandatory_tokens
+    assert exact.truncation.estimated_tokens == ESTIMATOR.estimate_bundle(exact)
+    assert exact.truncation.mandatory_tokens <= truncation.mandatory_tokens
 
     impossible = await service(factory).resolve_context(
         ContextRequest(subject=SUBJECT, token_budget=1)

@@ -17,6 +17,7 @@ from personalization_core.domain.context import (
     ContextSource,
     ContextSourceSummary,
     ContextTruncation,
+    ContextTruncationReason,
     MemorySearchHit,
     context_request_digest,
 )
@@ -27,6 +28,7 @@ from personalization_core.domain.enums import (
     MemoryState,
 )
 from personalization_core.domain.errors import (
+    InvalidArgumentError,
     ProviderInvalidResponseError,
     ProviderNetworkError,
     ProviderTimeoutError,
@@ -164,6 +166,8 @@ class ContextService:
         return result
 
     async def resolve_context(self, request: ContextRequest) -> ContextBundle:
+        if request.policy_version != CONTEXT_POLICY_VERSION:
+            raise InvalidArgumentError("unsupported context policy version")
         as_of: UtcDatetime = TypeAdapter[datetime](UtcDatetime).validate_python(
             request.as_of if request.as_of is not None else self._clock.now()
         )
@@ -295,6 +299,19 @@ class ContextService:
                 await uow.features.list_states(request.subject, FeatureStateFilter())
             )
             profile = await uow.profiles.get_latest(request.subject)
+            if profile is not None and profile.generated_at > as_of:
+                profile = None
+                offset = 0
+                while True:
+                    page = await uow.profiles.list(
+                        request.subject, Page(limit=_PAGE_SIZE, offset=offset)
+                    )
+                    profile = next(
+                        (item for item in page if item.generated_at <= as_of), None
+                    )
+                    if profile is not None or len(page) < _PAGE_SIZE:
+                        break
+                    offset += len(page)
             evidence_by_memory: dict[UUID, list[UUID]] = {}
             for memory_id in memory_by_id:
                 evidence_by_memory[memory_id] = sorted(
@@ -327,16 +344,6 @@ class ContextService:
                     },
                     retrieval_matched=frozenset(candidates),
                 )
-            )
-            selection, truncation, truncated = self._apply_budget(
-                selection, request.token_budget
-            )
-            hard_memories = selection.hard_constraints
-            evidence_ids = list(self._policy.evidence_ids(selection))
-            estimated_tokens = (
-                truncation.estimated_tokens
-                if truncation is not None
-                else self._estimate_bundle_tokens(hard_memories, selection.memories)
             )
             metadata = ContextBuildMetadata(
                 context_algorithm_version=CONTEXT_ALGORITHM_VERSION,
@@ -378,52 +385,12 @@ class ContextService:
                     retrieval_candidate_count=len(candidates),
                 ),
             )
-            emitted_hits = selection.memories
-            source_summary = ContextSourceSummary(
-                structured=sum(
-                    1 for hit in emitted_hits if ContextSource.STRUCTURED in hit.sources
-                ),
-                full_text=sum(
-                    1 for hit in emitted_hits if ContextSource.FULL_TEXT in hit.sources
-                ),
-                vector=sum(
-                    1 for hit in emitted_hits if ContextSource.VECTOR in hit.sources
-                ),
-                reranked=sum(
-                    1 for hit in emitted_hits if ContextSource.RERANKED in hit.sources
-                ),
-            )
-            bundle = ContextBundle(
-                subject=request.subject,
-                query_hash=query_hash,
-                generated_at=built_at,
-                hard_constraints=list(hard_memories),
-                memories=list(selection.memories),
-                recent_interests=list(selection.recent_interests),
-                long_term_interests=list(selection.long_term_interests),
-                conflicts=list(selection.conflicts),
-                structured_constraints=list(selection.structured_constraints),
-                explicit_preferences=list(selection.explicit_preferences),
-                inferred_preferences=list(selection.inferred_preferences),
-                structured_interests=list(selection.structured_interests),
-                structured_conflicts=list(selection.structured_conflicts),
+            bundle = self._assemble_bundle(
+                selection=selection,
+                request=request,
                 metadata=metadata,
-                truncation=truncation,
-                source_summary=source_summary,
-                evidence_ids=evidence_ids,
-                estimated_tokens=estimated_tokens,
-                truncated=truncated,
-                algorithm_version=CONTEXT_ALGORITHM_VERSION,
-                full_text_index_version=(
-                    self._full_text_index.index_version
-                    if self._full_text_index is not None
-                    else "none"
-                ),
-                vector_index_version=(
-                    self._vector_index.index_version
-                    if self._vector_index is not None
-                    else "none"
-                ),
+                query_hash=query_hash,
+                built_at=built_at,
             )
             await uow.commit()
 
@@ -665,6 +632,220 @@ class ContextService:
             self._metrics.provider_call(
                 getattr(provider, "name", type(provider).__name__), operation, status
             )
+
+    def _bundle_from_selection(
+        self,
+        selection: ContextSelection,
+        request: ContextRequest,
+        metadata: ContextBuildMetadata,
+        query_hash: str,
+        built_at: UtcDatetime,
+        truncation: ContextTruncation | None,
+        estimated_tokens: int,
+        truncated: bool,
+    ) -> ContextBundle:
+        emitted_hits = selection.memories
+        return ContextBundle(
+            subject=request.subject,
+            query_hash=query_hash,
+            generated_at=built_at,
+            hard_constraints=list(selection.hard_constraints),
+            memories=list(emitted_hits),
+            recent_interests=list(selection.recent_interests),
+            long_term_interests=list(selection.long_term_interests),
+            conflicts=list(selection.conflicts),
+            structured_constraints=list(selection.structured_constraints),
+            explicit_preferences=list(selection.explicit_preferences),
+            inferred_preferences=list(selection.inferred_preferences),
+            structured_interests=list(selection.structured_interests),
+            structured_conflicts=list(selection.structured_conflicts),
+            metadata=metadata,
+            truncation=truncation,
+            source_summary=ContextSourceSummary(
+                structured=sum(
+                    ContextSource.STRUCTURED in hit.sources for hit in emitted_hits
+                ),
+                full_text=sum(
+                    ContextSource.FULL_TEXT in hit.sources for hit in emitted_hits
+                ),
+                vector=sum(ContextSource.VECTOR in hit.sources for hit in emitted_hits),
+                reranked=sum(
+                    ContextSource.RERANKED in hit.sources for hit in emitted_hits
+                ),
+            ),
+            evidence_ids=list(self._policy.evidence_ids(selection)),
+            estimated_tokens=estimated_tokens,
+            truncated=truncated,
+            algorithm_version=CONTEXT_ALGORITHM_VERSION,
+            full_text_index_version=metadata.full_text_index_version,
+            vector_index_version=metadata.vector_index_version,
+        )
+
+    def _assemble_bundle(
+        self,
+        *,
+        selection: ContextSelection,
+        request: ContextRequest,
+        metadata: ContextBuildMetadata,
+        query_hash: str,
+        built_at: UtcDatetime,
+    ) -> ContextBundle:
+        estimator = self._token_estimator
+        if estimator is None:
+            chosen, truncation, truncated = self._apply_budget(
+                selection, request.token_budget
+            )
+            return self._bundle_from_selection(
+                chosen,
+                request,
+                metadata,
+                query_hash,
+                built_at,
+                truncation,
+                self._estimate_bundle_tokens(chosen.hard_constraints, chosen.memories),
+                truncated,
+            )
+
+        def priced(
+            chosen: ContextSelection,
+            rough: ContextTruncation,
+            mandatory_cost: int,
+            *,
+            mandatory_only: bool = False,
+        ) -> ContextBundle:
+            estimate = max(rough.estimated_tokens, mandatory_cost)
+            for _ in range(12):
+                provisional = ContextTruncation.model_construct(
+                    requested_budget=rough.requested_budget,
+                    estimated_tokens=estimate,
+                    mandatory_tokens=estimate if mandatory_only else mandatory_cost,
+                    optional_tokens=0 if mandatory_only else estimate - mandatory_cost,
+                    truncated=rough.truncated,
+                    reason=rough.reason,
+                    sections=rough.sections,
+                )
+                candidate = self._bundle_from_selection(
+                    chosen,
+                    request,
+                    metadata,
+                    query_hash,
+                    built_at,
+                    provisional,
+                    estimate,
+                    rough.truncated,
+                )
+                actual = estimator.estimate_bundle(candidate)
+                if actual == estimate:
+                    return candidate
+                estimate = actual
+            raise ValueError("context bundle token estimate did not converge")
+
+        empty = ContextSelection()
+        empty_budget = self._policy.apply_budget(
+            empty, estimator=estimator, token_budget=None
+        )
+        base_tokens = estimator.estimate_bundle(
+            self._bundle_from_selection(
+                empty,
+                request,
+                metadata,
+                query_hash,
+                built_at,
+                empty_budget.truncation,
+                0,
+                False,
+            )
+        )
+        mandatory_result = self._policy.apply_budget(
+            selection, estimator=estimator, token_budget=1, base_tokens=base_tokens
+        )
+        mandatory_cost = priced(
+            mandatory_result.selection,
+            mandatory_result.truncation,
+            0,
+            mandatory_only=True,
+        ).estimated_tokens
+        base_tokens += max(
+            0, mandatory_cost - mandatory_result.truncation.mandatory_tokens
+        )
+
+        while True:
+            result = self._policy.apply_budget(
+                selection,
+                estimator=estimator,
+                token_budget=request.token_budget,
+                base_tokens=base_tokens,
+            )
+            candidate = priced(result.selection, result.truncation, mandatory_cost)
+            if (
+                request.token_budget is None
+                or candidate.estimated_tokens <= request.token_budget
+                or not any(
+                    (
+                        result.selection.explicit_preferences,
+                        result.selection.inferred_preferences,
+                        result.selection.recent_interests,
+                        result.selection.long_term_interests,
+                        result.selection.memories,
+                    )
+                )
+            ):
+                break
+            base_tokens += max(1, candidate.estimated_tokens - request.token_budget)
+
+        omitted = any(count.omitted for count in result.truncation.sections.values())
+        if request.token_budget is None:
+            reason = ContextTruncationReason.NO_BUDGET_REQUESTED
+        elif mandatory_cost > request.token_budget:
+            reason = ContextTruncationReason.MANDATORY_ITEMS_EXCEED_BUDGET
+        elif omitted:
+            reason = ContextTruncationReason.OPTIONAL_ITEMS_DROPPED
+        else:
+            reason = ContextTruncationReason.WITHIN_BUDGET
+        rough = result.truncation.model_copy(
+            update={
+                "reason": reason,
+                "truncated": reason
+                in {
+                    ContextTruncationReason.MANDATORY_ITEMS_EXCEED_BUDGET,
+                    ContextTruncationReason.OPTIONAL_ITEMS_DROPPED,
+                },
+            }
+        )
+        if not any(
+            (
+                result.selection.explicit_preferences,
+                result.selection.inferred_preferences,
+                result.selection.recent_interests,
+                result.selection.long_term_interests,
+                result.selection.memories,
+            )
+        ):
+            candidate = priced(
+                result.selection, rough, mandatory_cost, mandatory_only=True
+            )
+            mandatory_cost = candidate.estimated_tokens
+        else:
+            candidate = priced(result.selection, rough, mandatory_cost)
+        final_truncation = ContextTruncation(
+            requested_budget=request.token_budget,
+            estimated_tokens=candidate.estimated_tokens,
+            mandatory_tokens=mandatory_cost,
+            optional_tokens=candidate.estimated_tokens - mandatory_cost,
+            truncated=rough.truncated,
+            reason=reason,
+            sections=rough.sections,
+        )
+        return self._bundle_from_selection(
+            result.selection,
+            request,
+            metadata,
+            query_hash,
+            built_at,
+            final_truncation,
+            candidate.estimated_tokens,
+            rough.truncated,
+        )
 
     def _apply_budget(
         self,

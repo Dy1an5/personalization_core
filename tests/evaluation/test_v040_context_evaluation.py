@@ -775,7 +775,7 @@ SCENARIOS: tuple[dict[str, Any], ...] = (
     {
         "case_id": "ctx-07",
         "scenario": "low_budget_drops_optional",
-        "request": {"recent_limit": 10, "long_term_limit": 10, "token_budget": 900},
+        "request": {"recent_limit": 10, "long_term_limit": 10, "token_budget": 1300},
         "expected_sections": [
             "hard_constraints",
             "structured_constraints",

@@ -56,7 +56,7 @@ configured at all.
 | `inferred_preferences` | `ResolvedPreference` | `resolution == behavior_only` **and** the referenced FeatureState is valid at `as_of` **and** its `status == established` | no |
 | `recent_interests` | `FeatureState` | valid at `as_of` (half-open) and `status != expired`; ranked by short-term contribution | no |
 | `long_term_interests` | `FeatureState` | same eligibility; ranked by long-term contribution | no |
-| `conflicts` | `PreferenceConflict` | coordinate still resolvable at `as_of`: the memory side has ≥1 effective explicit/confirmed Memory **and** the behaviour side has a valid FeatureState | yes |
+| `conflicts` | `PreferenceConflict` | every referenced Memory is effective and selector-visible at `as_of`, and the behaviour side has a valid FeatureState | yes |
 | `memories` | `MemorySearchHit` | unchanged v0.3 retrieval semantics, kept for compatibility | no |
 
 Additional frozen rules:
@@ -139,12 +139,13 @@ string enums. JSON field names are lower-case snake_case; timestamps are RFC 333
 - `valid_from` is inclusive, `valid_until` is exclusive. An item whose window has not started
   or has already ended never enters a formal section.
 - `FeatureState` gains the same half-open treatment as Memory: `status == expired` or
-  `valid_until <= as_of` excludes it; `valid_from > as_of` excludes it.
-- The Profile is read with the existing `get_latest` query — v0.4.0 adds no time-travel
-  repository method and no migration — and the chosen `profile_id`/`profile_version` is always
-  reported in metadata. `as_of` is applied to the preference's Memory and FeatureState sides,
-  so a conflict whose support has expired at `as_of` is dropped rather than silently mixing
-  timelines.
+  `valid_until <= as_of` excludes it; `valid_from > as_of` excludes it. A state computed
+  after `as_of`, or containing evidence after `as_of`, is also excluded.
+- The Profile is the newest stored snapshot whose `generated_at <= as_of`; the chosen
+  `profile_id`/`profile_version` is reported in metadata. This uses the existing repository
+  list and requires no migration. Current FeatureState rows do not retain every historical
+  aggregation, so a past request may omit interests that cannot be reconstructed from stored
+  state. It never substitutes a future computation for them.
 - `use_case`, `topic`, `entity` select memories by exact `scope_value` of that scope; `global`
   memories are always visible. In v0.4 the same three selectors additionally restrict
   Profile/Feature-derived items to coordinates whose supporting Memory scope is visible, and
@@ -158,7 +159,7 @@ Two deliberate boundaries of that rule:
 
 - Selectors gate **Memories**, and therefore the memory-backed Profile sections (an
   explicit preference survives only while all of its supporting Memories stay visible, and
-  the same holds for each side of a conflict). Behaviour-only preferences and interests have
+  every Memory referenced by a conflict must be visible. Behaviour-only preferences and interests have
   no Memory support to gate, so a selector never hides them.
 - Core does not match a selector against a preference `dimension`/`value_key`. Interpreting
   `topic="python"` as "the coordinate `topic/python`" would smuggle platform semantics into
@@ -237,8 +238,8 @@ model-specific estimator when precision matters.
 ### 7.2 Mandatory-first selection
 
 1. Select all mandatory items (`hard_constraints`, `conflicts`) first, in §6 order.
-2. `mandatory_tokens =` their estimated cost. If `token_budget is None`, no artificial
-   truncation happens and everything is selected.
+2. `mandatory_tokens =` their estimated cost plus the fixed Bundle envelope and metadata.
+   If `token_budget is None`, no artificial truncation happens and everything is selected.
 3. Otherwise walk optional sections in §6 order and keep an item while
    `used + item_cost <= token_budget`.
 4. If `mandatory_tokens > token_budget`, keep every mandatory item anyway, drop all optional
@@ -262,7 +263,10 @@ model-specific estimator when precision matters.
 | `sections` | per-section `{selected: int, omitted: int}` for all seven sections, keyed by the `ContextSection` names |
 
 `estimated_tokens` (the v0.3 field) remains the same integer meaning: the estimate of the
-emitted bundle, now produced by the declared estimator.
+emitted bundle, now produced by the declared estimator. The service checks the complete
+serialized Bundle after selection, including its metadata, truncation report, evidence list
+and source summary. If these fields push a bounded result over budget, optional items are
+omitted in policy order and the estimate is recalculated.
 
 ### 7.3.1 Selection units
 
@@ -624,7 +628,7 @@ Verbatim except that the raw v0.3 sections (`recent_interests`, `long_term_inter
   "evidence_ids": [
     "00000000-0000-0000-0000-0000000001f5"
   ],
-  "estimated_tokens": 3776,
+  "estimated_tokens": 4149,
   "truncated": false,
   "algorithm_version": "context-resolver-2.0",
   "full_text_index_version": "none",
@@ -653,9 +657,9 @@ Verbatim except that the raw v0.3 sections (`recent_interests`, `long_term_inter
   },
   "truncation": {
     "requested_budget": 5000,
-    "estimated_tokens": 3776,
-    "mandatory_tokens": 735,
-    "optional_tokens": 3041,
+    "estimated_tokens": 4149,
+    "mandatory_tokens": 1115,
+    "optional_tokens": 3034,
     "truncated": false,
     "reason": "within_budget",
     "sections": {
@@ -711,8 +715,8 @@ Reading the example:
   `include_inferred` was requested.
 - `metadata.request_digest` plus `as_of` and the version fields replay this build;
   `truncation.sections` counts every one of the seven sections, and `mandatory_tokens`
-  is the cost of the constraint and conflict entries that would survive any budget.
-- `estimated_tokens` (3776) is the `utf8-char-approx/1.0` estimate, not a model's token count.
+  includes the fixed Bundle envelope and the constraint and conflict entries that survive any budget.
+- `estimated_tokens` (4149) is the `utf8-char-approx/1.0` estimate, not a model's token count.
 
 ## 13. Non-goals
 

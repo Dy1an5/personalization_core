@@ -255,6 +255,7 @@ class ContextPolicy:
         *,
         estimator: TokenBudgetEstimator,
         token_budget: int | None,
+        base_tokens: int = 0,
     ) -> ContextBudget:
         """Select mandatory sections first, then optional ones by rank (§7.2)."""
 
@@ -263,7 +264,7 @@ class ContextPolicy:
             *groups[ContextSection.HARD_CONSTRAINTS],
             *groups[ContextSection.CONFLICTS],
         ]
-        mandatory_tokens = sum(entry.cost for entry in mandatory)
+        mandatory_tokens = base_tokens + sum(entry.cost for entry in mandatory)
         selected: dict[ContextSection, list[_Entry]] = {
             section: list(entries)
             for section, entries in groups.items()
@@ -544,7 +545,7 @@ class ContextPolicy:
         structured: list[ContextConflict] = []
         for preference in profile.preferences:
             for conflict in preference.conflicts:
-                if not set(conflict.memory_ids) & set(visible):
+                if not set(conflict.memory_ids) <= set(visible):
                     continue
                 state = by_key.get(conflict.feature_state_key)
                 if state is None:
@@ -756,6 +757,8 @@ def _is_hard_constraint(memory: MemoryRecord) -> bool:
 
 
 def _state_valid_at(state: FeatureState, at: datetime) -> bool:
+    if state.as_of > at or state.last_evidence_at > at:
+        return False
     if state.status is FeatureStateStatus.EXPIRED:
         return False
     if state.valid_from is not None and at < state.valid_from:

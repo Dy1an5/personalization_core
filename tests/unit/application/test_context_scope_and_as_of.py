@@ -228,6 +228,43 @@ def test_a_conflict_disappears_when_either_side_leaves_the_scope_or_window() -> 
     assert expired_memory.conflicts == ()
 
 
+def test_conflict_does_not_reveal_a_hidden_supporting_memory() -> None:
+    feature = feature_state("python", long_term_score=-0.7, short_term_score=-0.4)
+    hidden_evidence = UUID(int=404)
+    public = explicit_memory(1, dimension="topic", value_key="python")
+    hidden = explicit_memory(
+        2,
+        dimension="topic",
+        value_key="python",
+        scope=MemoryScope.TOPIC,
+        scope_value="private",
+    )
+    selection = ContextPolicy().select(
+        policy_input(
+            memories=[public, hidden],
+            feature_states=[feature],
+            memory_evidence={public.id: [EVIDENCE_A], hidden.id: [hidden_evidence]},
+            profile=profile([conflict_preference(feature, [public.id, hidden.id])]),
+            topic="public",
+        )
+    )
+    assert selection.conflicts == ()
+    assert selection.structured_conflicts == ()
+    assert hidden_evidence not in ContextPolicy().evidence_ids(selection)
+
+
+def test_future_computed_feature_state_is_not_visible_at_past_as_of() -> None:
+    future = feature_state("python")
+    selection = ContextPolicy().select(
+        policy_input(
+            as_of=NOW - DAY,
+            feature_states=[future],
+        )
+    )
+    assert selection.recent_interests == ()
+    assert selection.long_term_interests == ()
+
+
 def test_memory_backed_preferences_follow_the_same_as_of_and_selectors() -> None:
     scoped = explicit_memory(
         1,
