@@ -910,3 +910,47 @@ localhost 使用。
 ### 备注
 
 直接运行：`uv run python scripts/print_profile.py`。
+
+## MNT-0020 — 整理新项目 Agent 核心逻辑交接文档
+
+日期：2026-10-02
+类型：Documentation
+
+### 需求
+
+用户已决定开启新项目，需要将旧项目全部核心逻辑保存为 Markdown，供新项目 Agent 按问题迅速定位。
+
+### 修改前
+
+架构、调用、推断、Context、反馈、任务和隐私资料分散在源码、docs 与 work_docs 中，缺少集中描述实际行为及实现限制的交接索引。
+
+### 修改
+
+- 新增 `CORE_LOGIC_REFERENCE.md`，以源码基线 `700ac783d11b73ed0cb16ea7e853d6ea2da91810` 为准。
+- 22 个主题章节覆盖数据模型、Event/字段映射、显式/推断 Memory、修订和状态、对话提取、Feature/Pipeline、聚合公式、Profile 冲突、Context/预算、低置信度建议、投影/重放、反馈、Trace、任务、存储、隐私、公共调用和评测。
+- 自动从 AST 整理公开类型、应用方法、SDK 方法/属性与 HTTP 路由；全部 101 个非 `__init__.py` 生产模块都有导航链接。
+- 单独记录相对偏好失真、内容复用、候选/生产者隔离、分页、覆盖率、历史还原、任务终态去重和外部事务边界；明确区分现有实现与新项目建议。
+
+### 涉及文件
+
+- `CORE_LOGIC_REFERENCE.md`：面向新项目 Agent 的中文核心逻辑参考和源码索引。
+- `work_docs/MAINTENANCE.md`、`work_docs/progress/progress_v0.5.0.md`：本次计划外文档维护记录；这两个既有文件实际已被 Git 跟踪，维护记录正常提交，不修改忽略规则。
+- `/tmp/personalization-core-doc-check.py`：临时文档静态检查脚本，不作为产品文件提交。
+
+### 验证
+
+- `python /tmp/personalization-core-doc-check.py`：通过；22 章、24 个显式锚点、26 个锚点引用、118 个唯一文件/目录链接、101 个生产模块导航、247 个领域/应用/SDK 顶层公开符号、28 个代码围栏标记、1 个合法 JSON 示例；errors 为空。
+- 人工核对关键输入字段、状态/事务、聚合公式和源码中的行为限制；没有复制用户数据库或凭证。
+- `git diff --cached --check`、`git diff --check`：通过；检查新增交接文档与既有维护/进度文件的差异，均仅涉及本次文档任务。
+
+结果：文档静态检查通过；未改动运行时代码、依赖、迁移或版本。文档任务未新增/运行测试，不重新宣称发布门禁通过。
+
+### Commit
+
+`docs(core): document core logic for project handoff`（`7f4bc4d`）。
+
+交接文档先独立提交，再将真实文档 commit hash 写入已跟踪的维护/进度文件并提交记录，避免记录保留“待提交”状态。
+
+### 遗留问题和下一步
+
+本次文档工作无遗留项。正文列出的旧实现限制没有在本次修复；可由新项目按真实需求选择处理。v0.5.0 28/28 Step 和发布待决定状态保持不变。

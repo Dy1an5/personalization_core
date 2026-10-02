@@ -1,6 +1,6 @@
 # Personalization Core v0.5.0 实施进度
 
-更新时间：2026-09-23
+更新时间：2026-10-02
 
 ## 当前状态
 
@@ -641,3 +641,12 @@
 - Commit message/hash：待提交，`feat(tools): add profile output command`。
 - 遗留问题：无；未修改依赖、迁移或版本号。
 - 下一步：等待用户决定版本号 / CHANGELOG / tag / push / 发布；不自动执行。
+
+## 计划外维护（MNT-0020）
+
+- 实际操作：整理旧项目核心逻辑为 `CORE_LOGIC_REFERENCE.md`，共 22 个主题章节，附问题导航、源码符号/SDK/HTTP 索引、现有行为边界与新项目取舍建议。v0.5.0 28/28 Step 状态不变。
+- 涉及文件及作用：根目录交接文档以 `700ac783d11b73ed0cb16ea7e853d6ea2da91810` 为源码基线，描述输入、记忆、特征、画像、Context、反馈、任务、持久化、隐私、重放和评测；`work_docs/` 记录本次维护。
+- 验证：`python /tmp/personalization-core-doc-check.py` 通过，全部 101 个非初始化生产模块均有导航；118 个唯一本地链接、24 个显式锚点、247 个顶层公开符号、代码围栏与 JSON 示例检查通过。`git diff --cached --check`、`git diff --check` 通过，重要差异检查完成。文档任务未新增/运行测试。
+- Commit message/hash：`docs(core): document core logic for project handoff` / `7f4bc4d`；已跟踪的维护/进度文件随后提交记录，以保存真实文档 commit hash。
+- 遗留问题：本次文档无未完成项；正文列出的旧实现限制未在本次修复，未修改运行时代码、依赖、迁移或版本。
+- 下一步：交给新项目 Agent 按需查询；旧项目发布动作继续等待用户决定，不自动执行。
